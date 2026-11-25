@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101a22">
+    <meta name="description" content="Trò chơi mô phỏng bảo vệ cổng trường và sắp xếp xe tại Đại học Duy Tân, cơ sở Quang Trung.">
+    <title>Ca Trực Quang Trung | Duy Tân</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./src/styles.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="./src/game.js"></script>
+  </head>
+  <body>
+    <main id="game" aria-label="Trò chơi Ca Trực Quang Trung">
+      <div id="scene-root"></div>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <section id="start-screen" class="start-screen">
+        <div class="start-card">
+          <div class="brand-lockup">
+            <div class="brand-mark">DT</div>
+            <div>
+              <span class="eyebrow">MÔ PHỎNG CA TRỰC · ĐÀ NẴNG</span>
+              <div class="brand-name">DUY TÂN <span>QUANG TRUNG</span></div>
+            </div>
+          </div>
+          <div class="start-copy">
+            <p class="eyebrow">MỘT NGÀY Ở CỔNG TRƯỜNG</p>
+            <h1>Giữ nhịp<br><em>khuôn viên.</em></h1>
+            <p class="start-description">Kiểm tra thẻ sinh viên, đưa xe vào đúng chỗ và điều phối giờ tan học. Mỗi ca trực tốt mở thêm cấp độ, trang phục và đồng đội.</p>
+          </div>
+          <div class="start-details">
+            <div><span class="detail-icon">01</span><span>Kiểm thẻ tại cổng<br><small>Làn vào và làn ra riêng biệt</small></span></div>
+            <div><span class="detail-icon">02</span><span>Sắp xe ngay ngắn<br><small>Dẫn xe về đúng ô nhà xe</small></span></div>
+            <div><span class="detail-icon">03</span><span>Lên cấp, đổi đồ<br><small>Mở cửa hàng và tuyển bảo vệ</small></span></div>
+          </div>
+          <button id="start-button" class="button button-primary start-button" disabled>
+            <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
+          </button>
+          <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D và nhân vật…</p>
+          <p class="start-footnote">W A S D di chuyển <span>·</span> Chuột quan sát <span>·</span> E tương tác <span>·</span> Space nhảy <span>·</span> V đổi góc nhìn</p>
+        </div>
+        <div class="start-location">
+          <span class="location-dot"></span>
+          <span>16.0747° N&nbsp; 108.2228° E</span>
+          <span class="location-divider"></span>
+          <span>HẢI CHÂU, ĐÀ NẴNG</span>
+        </div>
+      </section>
+
+      <header id="hud" class="hud" aria-label="Thông tin ca trực">
+        <div class="hud-brand">
+          <div class="brand-mark brand-mark-small">DT</div>
+          <div><strong>CA TRỰC</strong><small>QUANG TRUNG</small></div>
+        </div>
+        <div class="hud-progress">
+          <div class="level-badge"><span>LV</span><strong id="level-value">01</strong></div>
+          <div class="xp-block">
+            <div class="xp-label"><span id="rank-label">BẢO VỆ TẬP SỰ</span><span id="xp-label">0 / 100 XP</span></div>
+            <div class="xp-track"><div id="xp-fill" class="xp-fill"></div></div>
+          </div>
+        </div>
+        <div class="hud-wallet"><span class="wallet-symbol">₫</span><strong id="money-value">0</strong><small>VND</small></div>
+        <nav class="hud-actions" aria-label="Bảng điều khiển">
+          <button class="icon-button" data-panel="missions" title="Nhiệm vụ (J)"><span>☷</span><small>NHIỆM VỤ</small></button>
+          <button class="icon-button" data-panel="shop" title="Cửa hàng (B)"><span>▣</span><small>CỬA HÀNG</small></button>
+          <button class="icon-button" data-panel="inventory" title="Tủ đồ (I)"><span>◈</span><small>TỦ ĐỒ</small></button>
+          <button id="camera-button" class="camera-button" title="Đổi góc nhìn (V)"><span>◉</span><span id="camera-label">GÓC NHÌN 1</span></button>
+          <button id="settings-button" class="icon-button settings-button" title="Cài đặt"><span aria-hidden="true">⚙</span><small>CÀI ĐẶT</small></button>
+        </nav>
+      </header>
+
+      <section id="shift-card" class="shift-card" aria-live="polite">
+        <div class="shift-card-top"><span class="live-dot"></span><span>CA ĐANG DIỄN RA</span><span id="shift-clock">07:30</span></div>
+        <p id="shift-objective">Đến gần cổng vào để bắt đầu kiểm tra thẻ sinh viên.</p>
+        <div class="shift-next"><span class="shift-next-icon">↳</span><span id="shift-next-text">Nhiệm vụ kế tiếp: kiểm tra 3 thẻ sinh viên</span></div>
+      </section>
+
+      <section class="mini-map-wrap" aria-label="Bản đồ khuôn viên">
+        <div class="map-heading"><span>TỔNG QUAN KHUÔN VIÊN</span><span class="map-live">● LIVE</span></div>
+        <canvas id="minimap" width="320" height="260"></canvas>
+        <div class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></div>
+      </section>
+
+      <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i></div>
+      <div id="interaction-prompt" class="interaction-prompt" aria-live="polite"></div>
+      <div id="target-card" class="target-card" aria-live="polite">
+        <div id="target-avatar" class="target-avatar">SV</div>
+        <div class="target-copy"><small id="target-type">SINH VIÊN · LÀN VÀO</small><strong id="target-name">Nguyễn Minh Anh</strong><span id="target-id">Mã thẻ: DTU-240183</span></div>
+        <span class="target-distance" id="target-distance">2.4m</span>
+      </div>
+
+      <aside id="mission-peek" class="mission-peek">
+        <div class="peek-heading"><span>CA TRỰC HÔM NAY</span><button id="open-missions" class="text-button">CHI TIẾT ↗</button></div>
+        <div id="peek-missions"></div>
+        <button id="call-students" class="button button-quiet"><span>☀</span> BẮT ĐẦU TAN HỌC</button>
+      </aside>
+
+      <div class="scene-caption"><span class="caption-line"></span><span>ĐẠI HỌC DUY TÂN · CƠ SỞ QUANG TRUNG</span></div>
+      <div class="controls-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> DI CHUYỂN <span>·</span> <kbd>SHIFT</kbd> CHẠY <span>·</span> <kbd>SPACE</kbd> NHẢY <span>·</span> <kbd>E</kbd> TƯƠNG TÁC <span>·</span> <kbd>V</kbd> GÓC NHÌN</div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <div id="loading-error" class="loading-error" role="status"></div>
+
+      <div id="touch-controls" class="touch-controls" aria-label="Điều khiển cảm ứng">
+        <div class="touch-pad">
+          <button data-move="forward" aria-label="Tiến">▲</button>
+          <button data-move="left" aria-label="Trái">◀</button>
+          <button data-move="back" aria-label="Lùi">▼</button>
+          <button data-move="right" aria-label="Phải">▶</button>
+        </div>
+        <button id="touch-interact" class="touch-interact">TƯƠNG TÁC<br><kbd>E</kbd></button>
+      </div>
+
+      <div id="panel-backdrop" class="panel-backdrop"></div>
+      <section id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panel-title">
+        <div class="panel-header">
+          <div><p id="panel-eyebrow" class="eyebrow">QUẢN LÝ CA TRỰC</p><h2 id="panel-title">Nhiệm vụ hôm nay</h2></div>
+          <button id="close-panel" class="close-button" aria-label="Đóng">×</button>
+        </div>
+        <div id="panel-tabs" class="panel-tabs">
+          <button data-panel-tab="missions" class="panel-tab">NHIỆM VỤ</button>
+          <button data-panel-tab="shop" class="panel-tab">CỬA HÀNG</button>
+          <button data-panel-tab="inventory" class="panel-tab">TỦ ĐỒ</button>
+        </div>
+        <div id="panel-content" class="panel-content"></div>
+        <div class="panel-footer"><span id="panel-footer-label">TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG</span><span id="panel-currency">₫ 0</span></div>
+      </section>
+    </main>
+  </body>
+</html>

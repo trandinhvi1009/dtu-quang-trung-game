@@ -1,0 +1,2053 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+
+const $ = (selector) => document.querySelector(selector);
+const SAVE_KEY = "dtu-quang-trung-save";
+const sceneRoot = $("#scene-root");
+const startScreen = $("#start-screen");
+const startButton = $("#start-button");
+const loadStatus = $("#load-status");
+const loadingError = $("#loading-error");
+const canvasMap = $("#minimap");
+const mapContext = canvasMap.getContext("2d");
+const clock = new THREE.Clock();
+
+const WORLD = {
+  entryGateZ: -17,
+  entryLaneX: -4,
+  exitLaneX: 4,
+  entryStopZ: -19,
+  exitStopZ: -12,
+  parkingX: 18,
+  parkingZ: 11,
+  parkingWidth: 23,
+  parkingDepth: 25,
+};
+
+const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
+
+const ranks = [
+  "BẢO VỆ TẬP SỰ",
+  "NHÂN VIÊN AN NINH",
+  "ĐIỀU PHỐI VIÊN",
+  "TỔ TRƯỞNG CA TRỰC",
+  "ĐỘI TRƯỞNG BẢO VỆ",
+  "QUẢN LÝ KHUÔN VIÊN",
+];
+
+const MAX_EMPLOYEES = 8;
+
+const shopItems = [
+  { id: "hat-security", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ trực ban tiêu chuẩn", detail: "Trang bị ban đầu", price: 0, color: "#243a38" },
+  { id: "jacket-uniform", slot: "jacket", category: "Áo", icon: "▰", name: "Áo đồng phục bảo vệ", detail: "Trang bị ban đầu", price: 0, color: "#263b3b" },
+  { id: "pants-uniform", slot: "pants", category: "Quần", icon: "▤", name: "Quần đồng phục", detail: "Trang bị ban đầu", price: 0, color: "#343c37" },
+  { id: "shoes-black", slot: "shoes", category: "Giày", icon: "◢", name: "Giày công tác", detail: "Trang bị ban đầu", price: 0, color: "#24211e" },
+  { id: "cap-classic", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ kê-pi trực ban", detail: "Form gọn, huy hiệu đồng", price: 140, color: "#243a38" },
+  { id: "cap-field", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ lưỡi trai dã chiến", detail: "Nhẹ, thoáng cho ca ngoài trời", price: 110, color: "#526444" },
+  { id: "jacket-navy", slot: "jacket", category: "Áo", icon: "▰", name: "Áo khoác tuần tra", detail: "Áo khoác xanh than, phản quang nhẹ", price: 260, color: "#183f4b" },
+  { id: "jacket-sand", slot: "jacket", category: "Áo", icon: "▰", name: "Áo gió công tác", detail: "Tông cát nhạt cho ngày nắng", price: 220, color: "#9b8060" },
+  { id: "pants-cargo", slot: "pants", category: "Quần", icon: "▤", name: "Quần túi hộp", detail: "Dáng thoải mái, dễ vận động", price: 190, color: "#38493b" },
+  { id: "boots-leather", slot: "shoes", category: "Giày", icon: "◢", name: "Giày da bảo vệ", detail: "Đế bám tốt, hợp ca dài", price: 240, color: "#201d19" },
+  { id: "sneakers", slot: "shoes", category: "Giày", icon: "◢", name: "Giày thể thao", detail: "Nhẹ hơn khi di chuyển nhanh", price: 180, color: "#e5e3d6" },
+  { id: "glasses", slot: "accessory", category: "Phụ kiện", icon: "◉", name: "Kính mát tuần tra", detail: "Phụ kiện thời trang", price: 120, color: "#2b3736" },
+];
+
+const missions = [
+  { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên ở làn vào, từ chối thẻ không hợp lệ.", target: 3, rewardXP: 70, rewardMoney: 180 },
+  { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đưa xe máy vào vạch đỗ trong khu nhà xe.", target: 2, rewardXP: 65, rewardMoney: 160 },
+  { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng khi sinh viên dắt xe về.", target: 2, rewardXP: 90, rewardMoney: 220 },
+  { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
+];
+
+const defaultSave = {
+  level: 1,
+  xp: 0,
+  money: 360,
+  counts: { check: 0, park: 0, exit: 0, staff: 0 },
+  completed: {},
+  owned: ["hat-security", "jacket-uniform", "pants-uniform", "shoes-black"],
+  equipped: { hat: "hat-security", jacket: "jacket-uniform", pants: "pants-uniform", shoes: "shoes-black", accessory: "" },
+  employees: 0,
+};
+
+function readSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return structuredClone(defaultSave);
+    const loaded = JSON.parse(raw);
+    if (!loaded || typeof loaded !== "object" || Array.isArray(loaded)) {
+      throw new TypeError("Dữ liệu tiến trình không đúng định dạng.");
+    }
+    const toSaveInteger = (value, fallback = 0) => Number.isSafeInteger(value) ? Math.max(0, value) : fallback;
+    const level = Math.max(1, toSaveInteger(loaded.level, defaultSave.level));
+    const xp = Math.min(toSaveInteger(loaded.xp), xpForNextLevel(level) - 1);
+    const loadedCounts = loaded.counts && typeof loaded.counts === "object" ? loaded.counts : {};
+    const loadedCompleted = loaded.completed && typeof loaded.completed === "object" ? loaded.completed : {};
+    const counts = Object.fromEntries(missions.map((mission) => [
+      mission.id,
+      Math.min(mission.target, toSaveInteger(loadedCounts[mission.id])),
+    ]));
+    const completed = Object.fromEntries(missions.map((mission) => [
+      mission.id,
+      loadedCompleted[mission.id] === true || counts[mission.id] >= mission.target,
+    ]));
+    for (const mission of missions) {
+      if (completed[mission.id]) counts[mission.id] = mission.target;
+    }
+    const loadedOwned = Array.isArray(loaded.owned)
+      ? loaded.owned.filter((id) => shopItems.some((item) => item.id === id))
+      : defaultSave.owned;
+    const owned = [...new Set([...defaultSave.owned, ...loadedOwned])];
+    const loadedEquipped = loaded.equipped && typeof loaded.equipped === "object" ? loaded.equipped : {};
+    const equipped = { ...defaultSave.equipped };
+    for (const slot of Object.keys(equipped)) {
+      const item = shopItems.find((entry) => entry.id === loadedEquipped[slot] && entry.slot === slot && owned.includes(entry.id));
+      if (item) equipped[slot] = item.id;
+    }
+    return {
+      ...defaultSave,
+      ...loaded,
+      level,
+      xp,
+      money: toSaveInteger(loaded.money, defaultSave.money),
+      counts,
+      completed,
+      owned,
+      equipped,
+      employees: Math.min(MAX_EMPLOYEES, toSaveInteger(loaded.employees)),
+    };
+  } catch (error) {
+    console.warn("Không thể đọc tiến trình đã lưu; bắt đầu với ca trực mới.", error);
+    return structuredClone(defaultSave);
+  }
+}
+
+const save = readSave();
+let storageAvailable = true;
+let renderer;
+let scene;
+let camera;
+let player;
+let playerVisual;
+let playerGear;
+let seatedVisual;
+let seatedGear;
+let pointerLocked = false;
+let running = false;
+let currentPanel = "";
+let sitting = false;
+let activeBench = null;
+let toastTimer = 0;
+let shiftElapsed = 0;
+let spawnTimer = 2.2;
+let staffTimer = 0;
+let mapTimer = 0;
+let yaw = 0;
+let pitch = 0;
+let jumpVelocity = 0;
+let nextStudentId = 1;
+let nextBikeSlot = 0;
+let assetWarningCount = 0;
+const pressedKeys = new Set();
+const touchKeys = new Set();
+const students = [];
+const employees = [];
+const characterTemplates = {};
+const desiredDirection = new THREE.Vector3();
+const benches = [];
+const blockingObjects = [];
+const playerColliders = [];
+const playerRadius = 0.38;
+
+const playerStart = new THREE.Vector3(WORLD.entryLaneX, 0, -5);
+const studentNames = [
+  "Nguyễn Minh Anh", "Trần Quang Huy", "Lê Bảo Ngọc", "Phạm Gia Bảo",
+  "Võ Hoàng Yến", "Đặng Nhật Nam", "Ngô Thu Hà", "Bùi Đức Anh",
+  "Trương Khánh Linh", "Đỗ Tuấn Kiệt", "Phan Thảo Vy", "Lý Quốc Bảo",
+];
+const studentModels = ["casualMale", "casualFemale", "casual2Male"];
+const bikeColors = [0x314d5b, 0x8e573d, 0x526448, 0x9a3f35, 0x56545a, 0x777e70];
+
+function saveProgress() {
+  if (!storageAvailable) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch (error) {
+    storageAvailable = false;
+    console.warn("Không thể lưu tiến trình vào bộ nhớ trình duyệt.", error);
+    showToast("Không lưu được tiến trình trong trình duyệt này.", "warn");
+  }
+}
+
+function showToast(message, kind = "") {
+  const toast = $("#toast");
+  toast.textContent = message;
+  toast.className = `toast is-visible${kind ? ` toast-${kind}` : ""}`;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    toast.className = "toast";
+  }, 2700);
+}
+
+function moneyText(value) {
+  return new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.floor(value)));
+}
+
+function xpForNextLevel(level = save.level) {
+  return 100 + Math.max(0, level - 1) * 55;
+}
+
+function addXP(amount, message = "") {
+  save.xp += amount;
+  let leveled = false;
+  while (save.xp >= xpForNextLevel()) {
+    save.xp -= xpForNextLevel();
+    save.level += 1;
+    leveled = true;
+  }
+  if (leveled) showToast(`LÊN CẤP ${String(save.level).padStart(2, "0")} · ${ranks[Math.min(save.level - 1, ranks.length - 1)]}`, "level");
+  else if (message) showToast(`${message}  +${amount} XP`);
+  updateHud();
+  saveProgress();
+}
+
+function award(xp, credits, message) {
+  save.money += credits;
+  addXP(xp, message);
+  updateHud();
+}
+
+function updateHud() {
+  $("#level-value").textContent = String(save.level).padStart(2, "0");
+  $("#money-value").textContent = moneyText(save.money);
+  $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
+  $("#rank-label").textContent = ranks[Math.min(save.level - 1, ranks.length - 1)];
+  const threshold = xpForNextLevel();
+  $("#xp-label").textContent = `${save.xp} / ${threshold} XP`;
+  $("#xp-fill").style.width = `${Math.min(100, (save.xp / threshold) * 100)}%`;
+  renderMissionPeek();
+  if (currentPanel) renderPanel(currentPanel);
+}
+
+function missionValue(mission) {
+  return Math.min(mission.target, Number(save.counts[mission.id] || 0));
+}
+
+function recordMission(id) {
+  const mission = missions.find((entry) => entry.id === id);
+  if (!mission) return;
+  save.counts[id] = Math.min(mission.target, Number(save.counts[id] || 0) + 1);
+  if (save.counts[id] >= mission.target && !save.completed[id]) {
+    save.completed[id] = true;
+    save.money += mission.rewardMoney;
+    addXP(mission.rewardXP);
+    showToast(`NHIỆM VỤ HOÀN THÀNH · +${moneyText(mission.rewardMoney)} ₫`, "level");
+  } else {
+    updateHud();
+  }
+  saveProgress();
+}
+
+function missionMarkup(mission) {
+  const value = missionValue(mission);
+  const done = Boolean(save.completed[mission.id]);
+  const percent = Math.min(100, (value / mission.target) * 100);
+  return `<article class="mission-card${done ? " is-done" : ""}">
+    <div class="mission-card-head">
+      <span class="mission-icon">${mission.icon}</span>
+      <div class="mission-card-copy"><strong>${mission.name}</strong><p>${mission.description}</p></div>
+      <span class="mission-reward">+${mission.rewardXP} XP</span>
+    </div>
+    <div class="mission-progress-line"><span>${done ? "HOÀN THÀNH" : "TIẾN ĐỘ"}</span><span>${value} / ${mission.target}</span></div>
+    <div class="mission-progress-track"><div class="mission-progress-fill" style="width:${percent}%"></div></div>
+  </article>`;
+}
+
+function renderMissionPeek() {
+  const peek = $("#peek-missions");
+  if (!peek) return;
+  peek.innerHTML = missions.slice(0, 3).map((mission) => {
+    const value = missionValue(mission);
+    const done = Boolean(save.completed[mission.id]);
+    return `<div class="peek-row${done ? " is-done" : ""}">
+      <span class="peek-mark">${done ? "✓" : mission.icon}</span>
+      <span>${mission.name}</span><span class="peek-progress">${value}/${mission.target}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderShop() {
+  const gear = shopItems.map((item) => {
+    const owned = save.owned.includes(item.id);
+    const equipped = save.equipped[item.slot] === item.id;
+    const buttonText = owned ? (equipped ? "ĐANG MẶC" : "TRANG BỊ") : "MUA";
+    return `<article class="shop-card">
+      <div class="shop-art" style="color:${item.color}">${item.icon}</div>
+      <strong>${item.name}</strong><p>${item.detail}</p>
+      <div class="shop-card-bottom"><span class="shop-price">${owned ? "ĐÃ SỞ HỮU" : `₫ ${moneyText(item.price)}`}</span>
+      <button class="small-button" data-item-action="${owned ? "equip" : "buy"}" data-item-id="${item.id}" ${equipped ? "disabled" : ""}>${buttonText}</button></div>
+    </article>`;
+  }).join("");
+  const staffPrice = 720 + save.employees * 280;
+  const staffFull = save.employees >= MAX_EMPLOYEES;
+  return `<p class="section-label">TRANG PHỤC & PHỤ KIỆN</p><div class="shop-grid">${gear}</div>
+    <p class="section-label">NHÂN SỰ CA TRỰC</p>
+    <article class="staff-status"><strong>Nhân viên bảo vệ · ${save.employees}/${MAX_EMPLOYEES} đang trực</strong>
+      <p>Đồng đội tự kiểm tra thẻ tại làn vào khi bạn đang làm việc ở nhà xe. Mức lương tuyển dụng: ₫ ${moneyText(staffPrice)}.</p>
+      <button class="small-button" data-item-action="hire" style="margin-top:10px" ${staffFull ? "disabled" : ""}>${staffFull ? "ĐỘI ĐÃ ĐỦ NHÂN SỰ" : `TUYỂN NHÂN VIÊN · ₫ ${moneyText(staffPrice)}`}</button>
+    </article>`;
+}
+
+function renderInventory() {
+  const ownedItems = shopItems.filter((item) => save.owned.includes(item.id));
+  const gear = ownedItems.map((item) => {
+    const equipped = save.equipped[item.slot] === item.id;
+    return `<div class="inventory-row">
+      <span class="inventory-icon" style="color:${item.color}">${item.icon}</span>
+      <span class="inventory-copy"><strong>${item.name}</strong><small>${item.category}</small></span>
+      ${equipped ? '<span class="equipped-tag">ĐANG MẶC</span>' : `<button class="small-button" data-item-action="equip" data-item-id="${item.id}">TRANG BỊ</button>`}
+    </div>`;
+  }).join("");
+  return `<p class="section-label">ĐỒ ĐANG SỞ HỮU · ${ownedItems.length} MÓN</p>
+    ${gear || '<div class="empty-inventory">Tủ đồ đang trống. Hoàn thành nhiệm vụ để mua trang phục mới.</div>'}
+    <article class="staff-status"><strong>Đội bảo vệ · ${save.employees} nhân viên</strong><p>Đội ngũ hỗ trợ sẽ ưu tiên xử lý sinh viên đang chờ ở làn vào.</p></article>`;
+}
+
+function renderPanel(kind) {
+  const content = $("#panel-content");
+  const titles = {
+    missions: ["CA TRỰC HÔM NAY", "Nhiệm vụ hôm nay"],
+    shop: ["CỬA HÀNG KHUÔN VIÊN", "Cửa hàng"],
+    inventory: ["TRANG BỊ CÁ NHÂN", "Tủ đồ"],
+    settings: ["TÙY CHỈNH TRÒ CHƠI", "Cài đặt"],
+  };
+  const selected = titles[kind] || titles.missions;
+  $("#panel-eyebrow").textContent = selected[0];
+  $("#panel-title").textContent = selected[1];
+  $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
+  $("#panel-tabs").hidden = kind === "settings";
+  $("#panel-footer-label").textContent = kind === "settings" ? "CÀI ĐẶT SẼ ĐƯỢC MỞ RỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
+  $("#panel-tabs").querySelectorAll("[data-panel-tab]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.panelTab === kind));
+  if (kind === "shop") content.innerHTML = renderShop();
+  else if (kind === "inventory") content.innerHTML = renderInventory();
+  else if (kind === "settings") renderSettings();
+  else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; BẮT ĐẦU TAN HỌC · GỌI SINH VIÊN LẤY XE</button>
+    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Đi bộ đến gần và nhấn E để xử lý từng lượt.</p></div>`;
+}
+
+function renderSettings(confirmingReset = false) {
+  const content = $("#panel-content");
+  if (confirmingReset) {
+    content.innerHTML = `<article class="settings-card settings-card-danger">
+      <div class="settings-icon">!</div>
+      <div class="settings-copy"><strong>Xác nhận chơi lại từ đầu?</strong>
+        <p>Cấp độ, XP, tiền, nhiệm vụ, trang phục đã mua và nhân viên bảo vệ sẽ được đặt lại. Thao tác này không thể hoàn tác.</p></div>
+    </article>
+    <div class="settings-actions">
+      <button class="button button-danger" data-action="confirm-reset-progress">XÁC NHẬN ĐẶT LẠI</button>
+      <button class="button button-quiet" data-action="cancel-reset-progress">HỦY</button>
+    </div>`;
+    return;
+  }
+  content.innerHTML = `<article class="settings-card">
+    <div class="settings-icon">⚙</div>
+    <div class="settings-copy"><strong>Tùy chỉnh trò chơi</strong>
+      <p>Các tùy chọn khác sẽ được bổ sung tại đây trong những bản cập nhật sau.</p></div>
+  </article>
+  <article class="settings-card settings-card-danger">
+    <div class="settings-copy"><strong>Chơi lại từ đầu</strong>
+      <p>Đặt lại cấp độ, kinh nghiệm, tiền, nhiệm vụ, nhân viên và vật phẩm về trạng thái ban đầu.</p></div>
+    <button class="button button-danger" data-action="reset-progress">ĐẶT LẠI TIẾN TRÌNH</button>
+  </article>`;
+}
+
+function resetProgress() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(defaultSave));
+    window.location.reload();
+  } catch (error) {
+    console.error("Không thể đặt lại tiến trình đã lưu.", error);
+    showToast("Không thể đặt lại tiến trình trong bộ nhớ trình duyệt.", "warn");
+  }
+}
+
+function openPanel(kind) {
+  currentPanel = kind;
+  document.exitPointerLock?.();
+  $("#panel").classList.add("is-visible");
+  $("#panel-backdrop").classList.add("is-visible");
+  renderPanel(kind);
+}
+
+function closePanel() {
+  currentPanel = "";
+  $("#panel").classList.remove("is-visible");
+  $("#panel-backdrop").classList.remove("is-visible");
+}
+
+function showGameHud() {
+  $("#hud").classList.add("is-visible");
+  $("#shift-card").classList.add("is-visible");
+  $(".mini-map-wrap").classList.add("is-visible");
+  $("#mission-peek").classList.add("is-visible");
+  $(".crosshair").classList.add("is-visible");
+}
+
+function makeMaterial(color, roughness = 0.83, metalness = 0.02) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness });
+}
+
+function makeBox(parent, width, height, depth, material, position, castShadow = true, blocksPlayer = false) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+  mesh.position.set(position[0], position[1], position[2]);
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  if (blocksPlayer) blockingObjects.push(mesh);
+  return mesh;
+}
+
+function disposeObjectResources(root) {
+  const geometries = new Set();
+  const materials = new Set();
+  root.traverse((object) => {
+    if (object.geometry && !geometries.has(object.geometry)) {
+      geometries.add(object.geometry);
+      object.geometry.dispose();
+    }
+    const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of objectMaterials) {
+      if (material && !materials.has(material)) {
+        materials.add(material);
+        material.dispose();
+      }
+    }
+  });
+}
+
+function addPlayerCircleCollider(x, z, radius) {
+  playerColliders.push({ kind: "circle", x, z, radius });
+}
+
+function buildPlayerColliders() {
+  scene.updateMatrixWorld(true);
+  for (const object of blockingObjects) {
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (!bounds.isEmpty()) {
+      playerColliders.push({
+        kind: "box",
+        minX: bounds.min.x,
+        maxX: bounds.max.x,
+        minZ: bounds.min.z,
+        maxZ: bounds.max.z,
+      });
+    }
+  }
+}
+
+function canPlayerOccupy(x, z) {
+  for (const collider of playerColliders) {
+    if (collider.kind === "circle") {
+      const combinedRadius = playerRadius + collider.radius;
+      const dx = x - collider.x;
+      const dz = z - collider.z;
+      if (dx * dx + dz * dz < combinedRadius * combinedRadius) return false;
+      continue;
+    }
+    const closestX = THREE.MathUtils.clamp(x, collider.minX, collider.maxX);
+    const closestZ = THREE.MathUtils.clamp(z, collider.minZ, collider.maxZ);
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    if (dx * dx + dz * dz < playerRadius * playerRadius) return false;
+  }
+  return true;
+}
+
+function makeCylinder(parent, top, bottom, height, material, position, segments = 16) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, segments), material);
+  mesh.position.set(position[0], position[1], position[2]);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function makePlaneTexture(baseColor, fleckColor, seed = 41) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const context = canvas.getContext("2d");
+  context.fillStyle = baseColor;
+  context.fillRect(0, 0, 512, 512);
+  let value = seed;
+  const random = () => {
+    value = (value * 16807) % 2147483647;
+    return (value - 1) / 2147483646;
+  };
+  for (let i = 0; i < 3400; i += 1) {
+    const size = 1 + random() * 3.2;
+    context.globalAlpha = 0.08 + random() * 0.16;
+    context.fillStyle = fleckColor;
+    context.fillRect(random() * 512, random() * 512, size, size);
+  }
+  context.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function makeSignTexture(lines, background = "#18353a", foreground = "#eaf1dd") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 256;
+  const context = canvas.getContext("2d");
+  context.fillStyle = background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = "rgba(231,239,219,.28)";
+  context.lineWidth = 6;
+  context.strokeRect(7, 7, canvas.width - 14, canvas.height - 14);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = foreground;
+  context.font = "700 50px 'Be Vietnam Pro', Arial, sans-serif";
+  context.fillText(lines[0], canvas.width / 2, 102);
+  context.fillStyle = "#c8ef75";
+  context.font = "500 24px 'DM Mono', monospace";
+  context.fillText(lines[1] || "", canvas.width / 2, 175);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function makeCampusNameTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 240;
+  const context = canvas.getContext("2d");
+  const blocks = ["#d8ceb6", "#d2c7ae", "#e0d6bf", "#cbc0a7", "#d9cfb8"];
+  context.fillStyle = "#d8ceb6";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  for (let row = 0; row < 6; row += 1) {
+    const y = row * 40;
+    let x = row % 2 ? -86 : 0;
+    while (x < canvas.width) {
+      const width = 145 + ((Math.floor((x + 86) / 145) + row) % 3) * 24;
+      context.fillStyle = blocks[(row + Math.floor(x / 145)) % blocks.length];
+      context.globalAlpha = 0.68;
+      context.fillRect(x + 1, y + 1, width - 2, 38);
+      context.strokeStyle = "rgba(91,78,59,.18)";
+      context.lineWidth = 1;
+      context.strokeRect(x + 1, y + 1, width - 2, 38);
+      x += width;
+    }
+  }
+  context.globalAlpha = 1;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  const raisedText = (text, font, y) => {
+    context.font = font;
+    context.fillStyle = "#6b5b43";
+    context.fillText(text, 763, y + 4);
+    context.fillStyle = "#34312b";
+    context.fillText(text, 760, y);
+  };
+  raisedText("BỘ GIÁO DỤC & ĐÀO TẠO", "700 32px 'Be Vietnam Pro', Arial, sans-serif", 42);
+  raisedText("ĐẠI HỌC DUY TÂN", "900 78px 'Be Vietnam Pro', Arial, sans-serif", 122);
+  raisedText("DUY TAN UNIVERSITY", "800 40px 'Be Vietnam Pro', Arial, sans-serif", 198);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function makeCampusEmblemTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext("2d");
+  context.strokeStyle = "#443d33";
+  context.lineWidth = 10;
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  context.strokeRect(24, 24, 208, 208);
+  context.lineWidth = 6;
+  context.strokeRect(38, 38, 180, 180);
+  context.lineWidth = 13;
+  context.beginPath();
+  context.moveTo(68, 188);
+  context.bezierCurveTo(67, 151, 92, 123, 126, 128);
+  context.bezierCurveTo(158, 133, 188, 108, 188, 68);
+  context.moveTo(68, 68);
+  context.bezierCurveTo(68, 105, 94, 132, 128, 128);
+  context.bezierCurveTo(161, 124, 188, 150, 188, 188);
+  context.stroke();
+  context.beginPath();
+  context.arc(128, 128, 18, 0, Math.PI * 2);
+  context.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function buildStoneFenceRun(axis, fixed, start, end, materials) {
+  const horizontal = axis === "x";
+  const length = end - start;
+  const middle = (start + end) / 2;
+  const point = (along, y) => horizontal ? [along, y, fixed] : [fixed, y, along];
+  const alongBox = (alongLength, height, thickness) => horizontal
+    ? [alongLength, height, thickness]
+    : [thickness, height, alongLength];
+
+  makeBox(scene, ...alongBox(length, 0.58, 0.54), materials.wall, point(middle, 0.29), false, true);
+  makeBox(scene, ...alongBox(length, 0.14, 0.66), materials.cap, point(middle, 0.65), false, true);
+  makeBox(scene, ...alongBox(length, 0.1, 0.12), materials.iron, point(middle, 1.02), false, true);
+  makeBox(scene, ...alongBox(length, 0.1, 0.12), materials.iron, point(middle, 1.47), false, true);
+
+  for (let along = start; along <= end + 0.01; along += 4.6) {
+    const position = Math.min(along, end);
+    makeBox(scene, 0.72, 1.76, 0.72, materials.pier, point(position, 0.88), true, true);
+    makeBox(scene, 0.9, 0.14, 0.9, materials.cap, point(position, 1.79), false);
+  }
+  for (let along = start + 0.9; along < end - 0.45; along += 1.05) {
+    makeBox(scene, ...alongBox(0.09, 0.74, 0.09), materials.iron, point(along, 1.25), false, true);
+  }
+}
+
+function buildStonePerimeter() {
+  const materials = {
+    wall: makeMaterial(0x9b947f, 0.94),
+    pier: makeMaterial(0xb7ad95, 0.9),
+    cap: makeMaterial(0xd0c3a4, 0.82),
+    iron: makeMaterial(0x414945, 0.56, 0.48),
+  };
+  const sideStart = -21;
+  const sideEnd = 58;
+  buildStoneFenceRun("x", sideStart, -37, -35, materials);
+  buildStoneFenceRun("x", sideStart, -17, -15, materials);
+  buildStoneFenceRun("x", sideStart, 15, 37, materials);
+  buildStoneFenceRun("z", -37, sideStart, sideEnd, materials);
+  buildStoneFenceRun("z", 37, sideStart, sideEnd, materials);
+  buildStoneFenceRun("x", sideEnd, -37, 37, materials);
+}
+
+function buildCampusNameWall() {
+  const stone = makeMaterial(0xc8bc9e, 0.9);
+  const trim = makeMaterial(0xd8ceb7, 0.82);
+  const dark = makeMaterial(0x413b32, 0.64, 0.24);
+  makeBox(scene, 18, 4.4, 1, stone, [-26, 2.2, -21], true, true);
+  const name = new THREE.Mesh(
+    new THREE.PlaneGeometry(14.7, 2.94),
+    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82, side: THREE.DoubleSide }),
+  );
+  name.position.set(-25.4, 2.2, -21.53);
+  name.rotation.y = Math.PI;
+  scene.add(name);
+  makeBox(scene, 2.3, 2.3, 0.16, dark, [-33.25, 2.2, -21.53], true);
+  makeBox(scene, 1.98, 1.98, 0.06, stone, [-33.25, 2.2, -21.65], false);
+  const emblem = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.7, 1.7),
+    new THREE.MeshStandardMaterial({ map: makeCampusEmblemTexture(), transparent: true, roughness: 0.72, side: THREE.DoubleSide }),
+  );
+  emblem.position.set(-33.25, 2.2, -21.77);
+  emblem.rotation.y = Math.PI;
+  scene.add(emblem);
+}
+
+function addCampusNamePlaque(parent, stoneMaterial, trimMaterial, darkMaterial) {
+  makeBox(parent, 28, 4.75, 0.42, stoneMaterial, [0, 8.1, -8.73], true);
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(23.4, 4.68),
+    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82, side: THREE.DoubleSide }),
+  );
+  plaque.position.set(1.4, 8.1, -8.96);
+  plaque.rotation.y = Math.PI;
+  parent.add(plaque);
+
+  makeBox(parent, 2.45, 2.45, 0.2, darkMaterial, [-12.4, 8.1, -8.92], true);
+  makeBox(parent, 2.12, 2.12, 0.06, stoneMaterial, [-12.4, 8.1, -9.055], false);
+  const emblem = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.82, 1.82),
+    new THREE.MeshStandardMaterial({ map: makeCampusEmblemTexture(), transparent: true, roughness: 0.72, side: THREE.DoubleSide }),
+  );
+  emblem.position.set(-12.4, 8.1, -9.2);
+  emblem.rotation.y = Math.PI;
+  parent.add(emblem);
+}
+
+function addSign(parent, text, subtitle, width, position, background) {
+  const geometry = new THREE.PlaneGeometry(width, width * 0.25);
+  const material = new THREE.MeshStandardMaterial({ map: makeSignTexture([text, subtitle], background), roughness: 0.72, metalness: 0.08 });
+  const sign = new THREE.Mesh(geometry, material);
+  sign.position.set(position[0], position[1], position[2]);
+  sign.rotation.y = Math.PI;
+  parent.add(sign);
+  const reverseSign = new THREE.Mesh(geometry, material);
+  reverseSign.position.set(position[0], position[1], position[2] + 0.018);
+  parent.add(reverseSign);
+  return sign;
+}
+
+function buildCampus() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9bbcc3);
+  scene.fog = new THREE.Fog(0x9bbcc3, 74, 185);
+
+  const hemisphere = new THREE.HemisphereLight(0xdce9e5, 0x4b5148, 2.05);
+  scene.add(hemisphere);
+  const sun = new THREE.DirectionalLight(0xffe6bf, 3.25);
+  sun.position.set(-34, 52, -21);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -58;
+  sun.shadow.camera.right = 58;
+  sun.shadow.camera.top = 70;
+  sun.shadow.camera.bottom = -58;
+  sun.shadow.bias = -0.00015;
+  sun.shadow.normalBias = 0.035;
+  scene.add(sun);
+  sun.target.position.set(0, 0, 8);
+  scene.add(sun.target);
+
+  const groundMaterial = new THREE.MeshStandardMaterial({
+    color: 0x81907a,
+    map: makePlaneTexture("#75846e", "#ced2ad", 79),
+    roughness: 1,
+  });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 180), groundMaterial);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.08, 12);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const roadMaterial = new THREE.MeshStandardMaterial({
+    color: 0x787e7a,
+    map: makePlaneTexture("#555d5d", "#a3a29a", 19),
+    roughness: 0.94,
+  });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(25, 115), roadMaterial);
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, -0.035, 13);
+  road.receiveShadow = true;
+  scene.add(road);
+
+  const paving = makeMaterial(0xb4b6a8, 0.94);
+  const raisedPaving = new THREE.Mesh(new THREE.PlaneGeometry(62, 16), paving);
+  raisedPaving.rotation.x = -Math.PI / 2;
+  raisedPaving.position.set(0, -0.01, 39);
+  raisedPaving.receiveShadow = true;
+  scene.add(raisedPaving);
+
+  buildRoadMarkings();
+  buildStonePerimeter();
+  buildCampusNameWall();
+  buildFrontGate();
+  buildSchoolBuilding();
+  buildParkingShelter();
+  buildLandscaping();
+  buildCampusDetails();
+}
+
+function buildRoadMarkings() {
+  const white = makeMaterial(0xe1dfd0, 0.72);
+  const yellow = makeMaterial(0xd6b85f, 0.78);
+  const concrete = makeMaterial(0x9da39c, 0.92);
+  makeBox(scene, 0.16, 0.025, 84, yellow, [-0.16, 0.018, 11], false);
+  makeBox(scene, 0.16, 0.025, 84, yellow, [0, 0.018, 11], false);
+  // The median is a low raised curb, not a blocking wall.
+  makeBox(scene, 0.42, 0.14, 12, concrete, [0, 0.07, -15], false);
+  for (const laneX of [WORLD.entryLaneX, WORLD.exitLaneX]) {
+    for (let index = 0; index < 7; index += 1) {
+      makeBox(scene, 0.09, 0.018, 3.4, white, [laneX + 2.02, 0.022, -13 + index * 6.4], false);
+    }
+    const arrow = new THREE.Mesh(
+      new THREE.ConeGeometry(0.43, 1.4, 3),
+      white
+    );
+    arrow.position.set(laneX, 0.045, -11);
+    arrow.rotation.x = laneX < 0 ? Math.PI / 2 : -Math.PI / 2;
+    arrow.castShadow = false;
+    scene.add(arrow);
+  }
+  // The two lanes are labeled on the approach and inside the campus.
+  const entryStripe = makeMaterial(0x6d9d65, 0.8);
+  const exitStripe = makeMaterial(0xb77b5c, 0.8);
+  makeBox(scene, 3.4, 0.025, 0.3, entryStripe, [WORLD.entryLaneX, 0.04, -17], false);
+  makeBox(scene, 3.4, 0.025, 0.3, exitStripe, [WORLD.exitLaneX, 0.04, -17], false);
+}
+
+function buildFrontGate() {
+  const charcoal = makeMaterial(0x293533, 0.58, 0.38);
+  const stone = makeMaterial(0xc4b79e, 0.9);
+  const gold = makeMaterial(0xc8a76a, 0.5, 0.55);
+  const wall = makeMaterial(0xb3aa94, 0.94);
+  for (const x of [-14, -10.6, -1.6, 1.6, 10.6, 14]) {
+    makeBox(scene, 0.45, 4.8, 0.6, stone, [x, 2.4, WORLD.entryGateZ], true, true);
+    makeBox(scene, 0.59, 0.24, 0.76, gold, [x, 4.92, WORLD.entryGateZ], true);
+    makeBox(scene, 0.58, 0.24, 0.76, gold, [x, 0.16, WORLD.entryGateZ], false);
+  }
+  makeBox(scene, 5, 2.4, 0.42, wall, [-7.1, 3.6, WORLD.entryGateZ], true, true);
+  makeBox(scene, 5, 2.4, 0.42, wall, [7.1, 3.6, WORLD.entryGateZ], true, true);
+  makeBox(scene, 19.8, 0.28, 0.42, charcoal, [0, 5.18, WORLD.entryGateZ], true);
+  makeBox(scene, 19.8, 0.18, 0.5, gold, [0, 5.01, WORLD.entryGateZ], false);
+
+  addSign(scene, "CỔNG VÀO", "ENTRY  ·  SINH VIÊN", 4.3, [WORLD.entryLaneX, 4.05, WORLD.entryGateZ - 0.27], "#173a36");
+  addSign(scene, "CỔNG RA", "EXIT  ·  TAN HỌC", 4.3, [WORLD.exitLaneX, 4.05, WORLD.entryGateZ - 0.27], "#443a30");
+
+  // Low side rails leave the marked entrance and exit lanes open.
+  for (const side of [-1, 1]) {
+    const rail = makeMaterial(side < 0 ? 0x42624f : 0x5d5547, 0.68, 0.2);
+    for (let index = 0; index < 9; index += 1) {
+      const z = -17 + index * 4.6;
+      const x = side * 13.6;
+      makeBox(scene, 0.14, 1.1, 0.15, charcoal, [x, 0.55, z], false, true);
+      if (index < 8) makeBox(scene, 0.15, 0.14, 4.6, rail, [x, 0.88, z + 2.3], false, true);
+    }
+  }
+
+  for (const lane of [
+    { x: WORLD.entryLaneX, label: "CHECK IN", color: 0x9aca74 },
+    { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
+  ]) {
+    const kioskMaterial = makeMaterial(0x344442, 0.54, 0.24);
+    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, -16.3], true, true);
+    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, -16.3], true, true);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshStandardMaterial({ color: lane.color, emissive: lane.color, emissiveIntensity: 0.6 }));
+    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, -16.3);
+    scene.add(lamp);
+    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, -17.8], false);
+  }
+
+  const booth = new THREE.Group();
+  scene.add(booth);
+  makeBox(booth, 3.5, 2.9, 3.1, makeMaterial(0xe3dfd1), [0, 1.45, 0], true, true);
+  makeBox(booth, 3.8, 0.22, 3.35, makeMaterial(0x29443e), [0, 3.01, 0], true);
+  makeBox(booth, 1.1, 1.45, 0.08, makeMaterial(0x395b59, 0.36, 0.08), [-1.12, 1.9, -1.57], false);
+  makeBox(booth, 0.08, 1.45, 0.08, makeMaterial(0xede8d5), [-1.12, 1.9, -1.63], false);
+  makeBox(booth, 1.15, 1.3, 0.08, makeMaterial(0x42635f, 0.32, 0.1), [0.58, 2, -1.57], false);
+  booth.position.set(0, 0, -12.2);
+  addSign(booth, "TRỰC BAN", "AN NINH KHUÔN VIÊN", 2.8, [0, 2.56, -1.7], "#25403b");
+}
+
+function buildSchoolBuilding() {
+  const facade = makeMaterial(0xc7c0ad, 0.93);
+  const warmStone = makeMaterial(0xa89b81, 0.92);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x38585b, roughness: 0.25, metalness: 0.3 });
+  const trim = makeMaterial(0xe1dac6, 0.82);
+  const frame = makeMaterial(0x555c55, 0.6, 0.28);
+  const building = new THREE.Group();
+  scene.add(building);
+  blockingObjects.push(building);
+
+  makeBox(building, 70, 18, 13, facade, [0, 9, 0], true);
+  makeBox(building, 72, 0.8, 14, warmStone, [0, 0.4, 0], true);
+  makeBox(building, 73, 0.45, 14.5, trim, [0, 18.1, 0], true);
+  makeBox(building, 24, 4.5, 2.4, warmStone, [0, 2.2, -7.3], true);
+  makeBox(building, 27, 0.3, 3.2, trim, [0, 4.55, -7.6], true);
+  makeBox(building, 18, 0.5, 5.5, frame, [0, 5.05, -8.6], true);
+
+  for (let floor = 0; floor < 4; floor += 1) {
+    const y = 7.3 + floor * 2.55;
+    makeBox(building, 69, 0.13, 0.28, trim, [0, y - 0.62, -6.58], false);
+    for (let index = 0; index < 17; index += 1) {
+      const x = -31.3 + index * 3.92;
+      makeBox(building, 2.75, 1.5, 0.1, glass, [x, y, -6.64], false);
+      makeBox(building, 0.08, 1.6, 0.13, frame, [x - 1.43, y, -6.7], false);
+      makeBox(building, 0.08, 1.6, 0.13, frame, [x + 1.43, y, -6.7], false);
+      makeBox(building, 2.9, 0.08, 0.14, frame, [x, y + 0.82, -6.7], false);
+      makeBox(building, 0.08, 1.48, 0.13, frame, [x, y, -6.72], false);
+    }
+  }
+
+  const tower = new THREE.Group();
+  building.add(tower);
+  makeBox(tower, 23, 24, 15, facade, [0, 12, 0.9], true);
+  makeBox(tower, 24, 0.5, 16, trim, [0, 23.9, 0.9], true);
+  makeBox(tower, 25, 0.36, 16, warmStone, [0, 0.5, 0.9], true);
+  for (let floor = 0; floor < 5; floor += 1) {
+    for (let index = 0; index < 5; index += 1) {
+      const x = -8.9 + index * 4.45;
+      const y = 3.2 + floor * 3.7;
+      makeBox(tower, 3.2, 1.75, 0.12, glass, [x, y, -6.78], false);
+      makeBox(tower, 0.1, 1.9, 0.16, frame, [x, y, -6.86], false);
+      makeBox(tower, 3.36, 0.09, 0.16, frame, [x, y + 0.94, -6.86], false);
+    }
+    makeBox(tower, 24, 0.11, 0.3, trim, [0, 1.2 + floor * 3.7, -7.2], false);
+  }
+  tower.position.set(0, 0, 0);
+
+  addCampusNamePlaque(building, warmStone, trim, frame);
+  for (let index = 0; index < 7; index += 1) {
+    makeBox(building, 0.72, 5.4, 0.7, warmStone, [-11 + index * 3.67, 2.7, -8.8], true);
+  }
+  makeBox(building, 31, 0.28, 4.6, trim, [0, 5.45, -8.9], true);
+
+  for (let step = 0; step < 5; step += 1) {
+    makeBox(scene, 17 + step * 0.8, 0.22, 0.85, step % 2 ? trim : warmStone, [0, 0.11 + step * 0.22, 31.7 + step * 0.78], false);
+  }
+  building.position.set(0, 0, 48);
+}
+
+function buildParkingShelter() {
+  const steel = makeMaterial(0x42534f, 0.52, 0.48);
+  const roof = makeMaterial(0x445752, 0.48, 0.28);
+  const concrete = makeMaterial(0x9fa397, 0.92);
+  const line = makeMaterial(0xd9c374, 0.72);
+  const lot = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth, WORLD.parkingDepth), new THREE.MeshStandardMaterial({
+    color: 0x777c75, map: makePlaneTexture("#686d69", "#a7a48f", 27), roughness: 0.94,
+  }));
+  lot.rotation.x = -Math.PI / 2;
+  lot.position.set(WORLD.parkingX, 0.015, WORLD.parkingZ);
+  lot.receiveShadow = true;
+  scene.add(lot);
+  const curbRun = WORLD.parkingWidth + 1.2;
+  const curbDepth = WORLD.parkingDepth + 0.2;
+  makeBox(scene, curbRun, 0.19, 0.35, concrete, [WORLD.parkingX, 0.1, WORLD.parkingZ - WORLD.parkingDepth / 2 - 0.17], false);
+  makeBox(scene, curbRun, 0.19, 0.35, concrete, [WORLD.parkingX, 0.1, WORLD.parkingZ + WORLD.parkingDepth / 2 + 0.17], false);
+  makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX - WORLD.parkingWidth / 2 - 0.17, 0.1, WORLD.parkingZ], false);
+  makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX + WORLD.parkingWidth / 2 + 0.17, 0.1, WORLD.parkingZ], false);
+
+  for (const xOffset of [-10.2, -5.1, 0, 5.1, 10.2]) {
+    for (const zOffset of [-10.2, 10.2]) {
+      makeBox(scene, 0.24, 5.5, 0.24, steel, [WORLD.parkingX + xOffset, 2.75, WORLD.parkingZ + zOffset], true, true);
+    }
+  }
+  for (const xOffset of [-10.2, -5.1, 0, 5.1, 10.2]) {
+    makeBox(scene, 5.1, 0.2, 0.2, steel, [WORLD.parkingX + xOffset, 5.15, WORLD.parkingZ - 10.2], false);
+    makeBox(scene, 5.1, 0.2, 0.2, steel, [WORLD.parkingX + xOffset, 5.15, WORLD.parkingZ + 10.2], false);
+  }
+  makeBox(scene, WORLD.parkingWidth + 1.2, 0.38, WORLD.parkingDepth - 2.4, roof, [WORLD.parkingX, 5.43, WORLD.parkingZ], true);
+  const awning = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth + 1, WORLD.parkingDepth - 2.6), new THREE.MeshStandardMaterial({ color: 0x728078, transparent: true, opacity: 0.16, side: THREE.DoubleSide, roughness: 0.38, metalness: 0.22 }));
+  awning.rotation.x = -Math.PI / 2;
+  awning.position.set(WORLD.parkingX, 5.64, WORLD.parkingZ);
+  scene.add(awning);
+
+  for (let row = 0; row < 2; row += 1) {
+    for (let slot = 0; slot < 5; slot += 1) {
+      const x = WORLD.parkingX - 7 + slot * 3.05;
+      const z = WORLD.parkingZ - 4.7 + row * 8.5;
+      makeBox(scene, 2.4, 0.035, 0.08, line, [x, 0.035, z - 1.5], false);
+      makeBox(scene, 0.08, 0.035, 3, line, [x - 1.2, 0.035, z], false);
+      makeBox(scene, 0.08, 0.035, 3, line, [x + 1.2, 0.035, z], false);
+    }
+  }
+  addSign(scene, "NHÀ XE SINH VIÊN", "KẺ VẠCH · KHÓA CỔ · ĐỂ XE ĐÚNG Ô", 14, [WORLD.parkingX, 4.28, WORLD.parkingZ - WORLD.parkingDepth / 2 + 1.9], "#2a403b");
+  const rackMaterial = makeMaterial(0x65756e, 0.5, 0.4);
+  for (let index = 0; index < 9; index += 1) {
+    const x = WORLD.parkingX - 7.7 + index * 1.85;
+    makeBox(scene, 0.09, 0.42, 0.09, rackMaterial, [x, 0.21, WORLD.parkingZ], false);
+    makeBox(scene, 0.09, 0.42, 0.09, rackMaterial, [x, 0.21, WORLD.parkingZ + 1.35], false);
+    makeBox(scene, 0.12, 0.08, 1.45, rackMaterial, [x, 0.43, WORLD.parkingZ + 0.68], false);
+  }
+}
+
+function createTree(x, z, scale = 1) {
+  const tree = new THREE.Group();
+  const trunkMaterial = makeMaterial(0x695441, 0.96);
+  const leafMaterials = [makeMaterial(0x527258, 0.94), makeMaterial(0x607e60, 0.96), makeMaterial(0x708963, 0.98)];
+  makeCylinder(tree, 0.16, 0.24, 3.2, trunkMaterial, [0, 1.6, 0], 10);
+  for (let index = 0; index < 8; index += 1) {
+    const angle = index * (Math.PI * 2 / 8);
+    const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05 + (index % 3) * 0.07, 1), leafMaterials[index % leafMaterials.length]);
+    sphere.position.set(Math.cos(angle) * 0.58, 3.05 + (index % 3) * 0.17, Math.sin(angle) * 0.58);
+    sphere.scale.set(1.07, 0.92 + (index % 2) * 0.12, 1.02);
+    sphere.castShadow = true;
+    sphere.receiveShadow = true;
+    tree.add(sphere);
+  }
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), leafMaterials[1]);
+  crown.position.set(0, 3.7, 0);
+  crown.castShadow = true;
+  tree.add(crown);
+  tree.position.set(x, 0, z);
+  tree.scale.setScalar(scale);
+  scene.add(tree);
+  addPlayerCircleCollider(x, z, 0.42 * scale);
+}
+
+function buildLandscaping() {
+  const planter = makeMaterial(0x9f9e89, 0.94);
+  const grass = makeMaterial(0x536d50, 0.96);
+  const benchWood = makeMaterial(0x795b43, 0.88);
+  const benchMetal = makeMaterial(0x46534d, 0.6, 0.34);
+  const flowerSoil = makeMaterial(0x544d3d, 0.98);
+  const flowerStem = makeMaterial(0x426347, 0.95);
+  const flowerLeaf = makeMaterial(0x668451, 0.95);
+  const flowerCenter = makeMaterial(0xe4be55, 0.72);
+  const flowerPetals = [0xc75d68, 0xe7d28c, 0x9e78a3, 0xd98955].map((color) => makeMaterial(color, 0.72));
+  const stemGeometry = new THREE.CylinderGeometry(0.025, 0.035, 0.46, 6);
+  const petalGeometry = new THREE.IcosahedronGeometry(0.12, 0);
+  const centerGeometry = new THREE.SphereGeometry(0.055, 8, 6);
+  const leafGeometry = new THREE.SphereGeometry(0.12, 8, 6);
+  for (const [x, z, width, depth] of [
+    [-17, -2, 4.2, 10], [17, -4, 3.8, 11], [-19, 15, 4.1, 10],
+    [29, 0, 5, 6], [-29, 5, 5, 6], [-25, 28, 8, 4],
+  ]) {
+    makeBox(scene, width, 0.42, depth, planter, [x, 0.21, z], false, true);
+    makeBox(scene, width - 0.28, 0.13, depth - 0.28, grass, [x, 0.48, z], false);
+  }
+  for (const [x, z, scale] of [
+    [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [29, 0, 1.1], [-29, 5, 1.2],
+    [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 21, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
+    [-26, -28, 1.1], [26, -28, 1.3],
+    [-29, -4, 1.05], [29, -2, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
+  ]) createTree(x, z, scale);
+
+  for (const [x, z] of [[-11, 8], [5, 15], [-7, 25], [25, 25], [-18, 31], [18, 31]]) {
+    const bench = new THREE.Group();
+    for (let index = 0; index < 4; index += 1) makeBox(bench, 0.15, 0.12, 1.8, benchWood, [-0.22 + index * 0.15, 0.57, 0], false);
+    makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, -0.65], false);
+    makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, 0.65], false);
+    makeBox(bench, 0.12, 0.43, 1.8, benchWood, [-0.55, 0.91, 0], false);
+    bench.position.set(x, 0, z);
+    bench.rotation.y = Math.PI / 2;
+    scene.add(bench);
+    benches.push({ position: new THREE.Vector3(x, 0, z), rotation: 0 });
+  }
+
+  for (const [x, z] of [
+    [-27, -10], [27, -10], [-25, 12], [25, 14], [-24, 31], [24, 32],
+  ]) {
+    makeBox(scene, 2.8, 0.24, 1.1, planter, [x, 0.12, z], false, true);
+    makeBox(scene, 2.56, 0.1, 0.88, flowerSoil, [x, 0.28, z], false);
+    for (let index = 0; index < 3; index += 1) {
+      const flowerX = x - 0.55 + index * 0.55;
+      const flowerZ = z + (index % 2 ? 0.19 : -0.19);
+      const stem = new THREE.Mesh(stemGeometry, flowerStem);
+      stem.position.set(flowerX, 0.52, flowerZ);
+      stem.castShadow = true;
+      scene.add(stem);
+      const petalMaterial = flowerPetals[index % flowerPetals.length];
+      for (let petal = 0; petal < 4; petal += 1) {
+        const angle = petal * Math.PI / 2;
+        const head = new THREE.Mesh(petalGeometry, petalMaterial);
+        head.position.set(flowerX + Math.cos(angle) * 0.11, 0.77, flowerZ + Math.sin(angle) * 0.11);
+        head.scale.set(0.72, 1, 0.72);
+        head.castShadow = true;
+        scene.add(head);
+      }
+      const center = new THREE.Mesh(centerGeometry, flowerCenter);
+      center.position.set(flowerX, 0.77, flowerZ);
+      scene.add(center);
+      for (const side of [-1, 1]) {
+        const leaf = new THREE.Mesh(leafGeometry, flowerLeaf);
+        leaf.position.set(flowerX + side * 0.11, 0.47, flowerZ);
+        leaf.scale.set(1.25, 0.45, 0.58);
+        leaf.rotation.z = side * 0.3;
+        scene.add(leaf);
+      }
+    }
+  }
+}
+
+function buildCampusDetails() {
+  const white = makeMaterial(0xe1dfd0, 0.78);
+  const pole = makeMaterial(0x56635d, 0.46, 0.45);
+  for (const [x, z] of [[-24, -13], [24, -13], [-25, 19], [25, 20], [-13, 32], [13, 32]]) {
+    makeCylinder(scene, 0.055, 0.07, 6.2, pole, [x, 3.1, z], 10);
+    addPlayerCircleCollider(x, z, 0.14);
+    const head = makeBox(scene, 0.6, 0.13, 0.26, white, [x, 6.15, z], false);
+    head.rotation.z = -0.1;
+  }
+  const planters = makeMaterial(0x9b947f, 0.94);
+  for (const x of [-8, 8]) {
+    makeBox(scene, 3, 0.46, 1.3, planters, [x, 0.23, -5], false, true);
+    for (let i = 0; i < 5; i += 1) {
+      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.27, 0), makeMaterial(i % 2 ? 0x527b5a : 0x6f8d60, 0.98));
+      plant.position.set(x - 1.05 + i * 0.53, 0.67, -5);
+      plant.scale.set(0.8, 1.2, 0.8);
+      plant.castShadow = true;
+      scene.add(plant);
+    }
+  }
+  for (let index = 0; index < 6; index += 1) {
+    const curb = makeMaterial(index % 2 ? 0x777f79 : 0xd0cbb8, 0.9);
+    makeBox(scene, 0.26, 0.18, 5.5, curb, [-13.1, 0.09, -11.2 + index * 5.7], false, true);
+    makeBox(scene, 0.26, 0.18, 5.5, curb, [13.1, 0.09, -11.2 + index * 5.7], false, true);
+  }
+}
+
+function createBike(color = bikeColors[Math.floor(Math.random() * bikeColors.length)]) {
+  const bike = new THREE.Group();
+  const rubber = makeMaterial(0x202323, 0.9);
+  const hub = makeMaterial(0x868a82, 0.38, 0.72);
+  const frame = makeMaterial(0x454a46, 0.48, 0.42);
+  const body = makeMaterial(color, 0.36, 0.16);
+  const seat = makeMaterial(0x292c2a, 0.7);
+  const light = new THREE.MeshStandardMaterial({ color: 0xf2e5be, emissive: 0x806c44, emissiveIntensity: 0.22, roughness: 0.26 });
+  for (const z of [-0.58, 0.58]) {
+    const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.07, 10, 24), rubber);
+    wheel.rotation.y = Math.PI / 2;
+    wheel.position.set(0, 0.34, z);
+    wheel.castShadow = true;
+    bike.add(wheel);
+    const axle = makeCylinder(bike, 0.055, 0.055, 0.16, hub, [0, 0.34, z], 10);
+    axle.rotation.z = Math.PI / 2;
+    for (let spoke = 0; spoke < 6; spoke += 1) {
+      const angle = spoke * Math.PI / 3;
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.47, 5), hub);
+      line.position.set(0, 0.34 + Math.sin(angle) * 0.19, z + Math.cos(angle) * 0.19);
+      line.rotation.x = angle;
+      bike.add(line);
+    }
+  }
+  const lowerFrame = makeCylinder(bike, 0.035, 0.035, 0.72, frame, [0, 0.58, 0]);
+  lowerFrame.rotation.x = Math.PI / 2;
+  makeCylinder(bike, 0.045, 0.05, 0.43, body, [0, 0.66, -0.15], 12).rotation.x = Math.PI / 2;
+  makeBox(bike, 0.39, 0.14, 0.57, body, [0, 0.81, -0.04], true);
+  makeBox(bike, 0.4, 0.12, 0.48, seat, [0, 1.01, 0.2], true);
+  makeBox(bike, 0.34, 0.3, 0.22, body, [0, 0.78, -0.47], true);
+  makeBox(bike, 0.24, 0.18, 0.09, light, [0, 0.92, -0.595], false);
+  const fork = makeCylinder(bike, 0.035, 0.04, 0.57, frame, [0, 0.67, -0.48], 10);
+  fork.rotation.x = 0.18;
+  const handle = makeBox(bike, 0.72, 0.045, 0.05, frame, [0, 1.1, -0.51], false);
+  handle.rotation.z = -0.05;
+  makeBox(bike, 0.55, 0.07, 0.12, seat, [0, 0.87, 0.59], false);
+  makeBox(bike, 0.32, 0.11, 0.12, makeMaterial(0x7d3129, 0.42), [0, 0.66, 0.65], false);
+  bike.scale.setScalar(1.14);
+  return bike;
+}
+
+function createFallbackHuman(guard = false) {
+  const group = new THREE.Group();
+  const skin = makeMaterial(0xc28d6b, 0.86);
+  const shirt = makeMaterial(guard ? 0x243b3c : 0x607984, 0.82);
+  const pants = makeMaterial(guard ? 0x2d3936 : 0x354244, 0.87);
+  const shoes = makeMaterial(0x242323, 0.76);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.52, 4, 8), shirt);
+  torso.position.y = 1.05;
+  torso.castShadow = true;
+  group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), skin);
+  head.position.y = 1.72;
+  head.castShadow = true;
+  group.add(head);
+  for (const side of [-1, 1]) {
+    const leg = makeCylinder(group, 0.095, 0.12, 0.68, pants, [side * 0.12, 0.4, 0], 10);
+    leg.rotation.z = side * 0.03;
+    makeBox(group, 0.19, 0.11, 0.32, shoes, [side * 0.12, 0.08, -0.05], false);
+    const arm = makeCylinder(group, 0.065, 0.08, 0.57, shirt, [side * 0.34, 1.08, 0], 10);
+    arm.rotation.z = side * 0.22;
+    makeCylinder(group, 0.06, 0.07, 0.16, skin, [side * 0.4, 0.76, 0], 10).rotation.z = side * 0.2;
+  }
+  return group;
+}
+
+function createGear(group, equipped, isGuard = true) {
+  const gear = new THREE.Group();
+  if (isGuard) {
+    const hatItem = shopItems.find((item) => item.id === equipped.hat);
+    const hatColor = new THREE.Color(hatItem?.color || "#243a38");
+    const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55, metalness: 0.12 });
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.055, 24), hatMat);
+    hatBrim.position.set(0, 1.7, -0.02);
+    gear.add(hatBrim);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hatMat);
+    cap.scale.set(1, 0.64, 1);
+    cap.position.set(0, 1.77, 0);
+    gear.add(cap);
+    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), makeMaterial(0xe0bb70, 0.45, 0.42));
+    badge.position.set(0, 1.75, -0.235);
+    gear.add(badge);
+
+    const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
+    const jacketColor = new THREE.Color(jacketItem?.color || "#263b3b");
+    const jacketMaterial = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.78, metalness: 0.03, transparent: true, opacity: 0.9 });
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.42, 0.26), jacketMaterial);
+    vest.position.set(0, 1.14, -0.035);
+    gear.add(vest);
+    const stripeMaterial = makeMaterial(0xd5c083, 0.65, 0.12);
+    makeBox(gear, 0.38, 0.025, 0.012, stripeMaterial, [0, 1.15, -0.171], false);
+    makeBox(gear, 0.1, 0.08, 0.02, makeMaterial(0xc7a767, 0.5, 0.4), [0.12, 1.3, -0.174], false);
+    makeBox(gear, 0.48, 0.055, 0.29, makeMaterial(0x252b28, 0.72, 0.18), [0, 0.88, 0], false);
+  }
+  const pantsItem = shopItems.find((item) => item.id === equipped.pants);
+  const pantsColor = pantsItem?.color || "#343c37";
+  const belt = makeBox(gear, 0.42, 0.045, 0.26, makeMaterial(pantsColor, 0.82), [0, 0.89, -0.025], false);
+  belt.visible = isGuard;
+
+  const shoeItem = shopItems.find((item) => item.id === equipped.shoes);
+  const shoeColor = shoeItem?.color || "#24211e";
+  makeBox(gear, 0.19, 0.1, 0.34, makeMaterial(shoeColor, 0.73), [-0.12, 0.08, -0.04], false);
+  makeBox(gear, 0.19, 0.1, 0.34, makeMaterial(shoeColor, 0.73), [0.12, 0.08, -0.04], false);
+  if (equipped.accessory === "glasses") {
+    const lens = new THREE.MeshStandardMaterial({ color: 0x172221, roughness: 0.2, metalness: 0.1 });
+    makeBox(gear, 0.19, 0.055, 0.035, lens, [-0.105, 1.72, -0.2], false);
+    makeBox(gear, 0.19, 0.055, 0.035, lens, [0.105, 1.72, -0.2], false);
+    makeBox(gear, 0.055, 0.04, 0.035, lens, [0, 1.72, -0.2], false);
+  }
+  group.add(gear);
+  return gear;
+}
+
+function createCharacterVisual(modelKey, isGuard = false) {
+  const root = new THREE.Group();
+  const template = characterTemplates[modelKey];
+  const model = template ? SkeletonUtils.clone(template.scene) : createFallbackHuman(isGuard);
+  model.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+      if (Array.isArray(object.material)) object.material.forEach((material) => { material.roughness = Math.max(material.roughness ?? 0.7, 0.45); });
+      else if (object.material) object.material.roughness = Math.max(object.material.roughness ?? 0.7, 0.45);
+    }
+  });
+  if (template) {
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    bounds.getSize(size);
+    bounds.getCenter(center);
+    const scale = 1.78 / Math.max(size.y, 0.01);
+    model.scale.setScalar(scale);
+    model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+  }
+  root.add(model);
+  const mixer = template?.animations?.length ? new THREE.AnimationMixer(model) : null;
+  const clips = template?.animations || [];
+  const actions = {};
+  if (mixer) {
+    for (const label of ["idle", "walk", "run"]) {
+      const clip = clips.find((entry) => entry.name.toLowerCase().includes(label)) ||
+        (label === "idle" ? clips.find((entry) => /stand|breath/i.test(entry.name)) : null);
+      if (clip) actions[label] = mixer.clipAction(clip);
+    }
+    if (!actions.idle && clips[0]) actions.idle = mixer.clipAction(clips[0]);
+    const initial = actions.idle || actions.walk;
+    initial?.play();
+  }
+  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard);
+  return {
+    root,
+    model,
+    mixer,
+    actions,
+    gear,
+    activeAction: actions.idle || null,
+    setMotion(motion) {
+      if (!mixer) return;
+      const action = actions[motion] || actions.idle || actions.walk;
+      if (!action || action === this.activeAction) return;
+      action.reset().fadeIn(0.18).play();
+      this.activeAction?.fadeOut(0.18);
+      this.activeAction = action;
+    },
+    update(delta) { mixer?.update(delta); },
+  };
+}
+
+function applyPlayerGear() {
+  if (!playerGear) return;
+  playerGear.parent?.remove(playerGear);
+  disposeObjectResources(playerGear);
+  playerGear = createGear(playerVisual.root, save.equipped, true);
+  if (seatedVisual) {
+    seatedGear?.parent?.remove(seatedGear);
+    if (seatedGear) disposeObjectResources(seatedGear);
+    seatedGear = createGear(seatedVisual, save.equipped, true);
+  }
+}
+
+function createActor({
+  name,
+  modelKey,
+  isGuard = false,
+  position,
+  bikeColor,
+  status = "",
+  valid = true,
+}) {
+  const root = new THREE.Group();
+  const bike = createBike(bikeColor);
+  bike.position.set(-0.54, 0, 0);
+  root.add(bike);
+  const visual = createCharacterVisual(modelKey, isGuard);
+  visual.root.position.set(0.63, 0, -0.02);
+  root.add(visual.root);
+  root.position.set(position.x, 0, position.z);
+  scene.add(root);
+  const actor = {
+    id: nextStudentId++,
+    name,
+    modelKey,
+    root,
+    bike,
+    visual,
+    status,
+    valid,
+    createdAt: shiftElapsed,
+    state: status,
+    route: [],
+    routeIndex: 0,
+    slot: null,
+    waitTime: 0,
+    removed: false,
+    isGuard,
+  };
+  return actor;
+}
+
+function setRoute(actor, points, nextState) {
+  actor.route = points.map((point) => new THREE.Vector3(point.x, 0, point.z));
+  actor.routeIndex = 0;
+  actor.state = nextState;
+  actor.visual.setMotion("walk");
+}
+
+function routeActor(actor, delta) {
+  if (!actor.route.length || actor.routeIndex >= actor.route.length) return true;
+  const target = actor.route[actor.routeIndex];
+  const dx = target.x - actor.root.position.x;
+  const dz = target.z - actor.root.position.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 0.16) {
+    actor.root.position.x = target.x;
+    actor.root.position.z = target.z;
+    actor.routeIndex += 1;
+    return actor.routeIndex >= actor.route.length;
+  }
+  const speed = actor.state === "arriving" || actor.state === "leaving" ? 2.45 : 2.8;
+  const step = Math.min(distance, speed * delta);
+  actor.root.position.x += (dx / distance) * step;
+  actor.root.position.z += (dz / distance) * step;
+  actor.root.rotation.y = Math.atan2(dx, dz);
+  return false;
+}
+
+function spawnStudent() {
+  const waitingCount = students.filter((student) => student.state === "waitingEntry" || student.state === "arriving").length;
+  if (waitingCount >= 3 || students.length >= 9) return;
+  const name = studentNames[Math.floor(Math.random() * studentNames.length)];
+  const modelKey = studentModels[Math.floor(Math.random() * studentModels.length)];
+  const student = createActor({
+    name,
+    modelKey,
+    position: { x: WORLD.entryLaneX, z: -28 - Math.random() * 2 },
+    bikeColor: bikeColors[Math.floor(Math.random() * bikeColors.length)],
+    status: "arriving",
+    valid: Math.random() > 0.16,
+  });
+  student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
+  student.slot = nextBikeSlot++ % 10;
+  const queueOffset = waitingCount * 2.3;
+  setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
+  students.push(student);
+}
+
+function nextParkingPosition(student) {
+  const slot = student.slot;
+  const column = slot % 5;
+  const row = Math.floor(slot / 5);
+  return { x: WORLD.parkingX - 6.7 + column * 3.05, z: WORLD.parkingZ - 4.7 + row * 8.5 };
+}
+
+function sendToParking(student) {
+  const parking = nextParkingPosition(student);
+  setRoute(student, [
+    { x: WORLD.entryLaneX, z: 2 },
+    { x: 8.5, z: 4.2 },
+    parking,
+  ], "toParking");
+}
+
+function startStudentDeparture() {
+  const parked = students.filter((student) => student.state === "parked");
+  if (!parked.length) {
+    showToast("Chưa có xe trong nhà xe. Hãy kiểm tra thẻ vào và xếp xe trước.", "warn");
+    return;
+  }
+  parked.forEach((student, index) => {
+    student.visual.root.visible = true;
+    student.bike.rotation.y = 0;
+    const laneOffset = index * 2.1;
+    setRoute(student, [
+      { x: 8, z: 3 + laneOffset },
+      { x: WORLD.exitLaneX, z: -5 - laneOffset },
+      { x: WORLD.exitLaneX, z: WORLD.exitStopZ - laneOffset },
+    ], "toExit");
+  });
+  showToast(`${parked.length} sinh viên đang dắt xe đến làn ra.`);
+  closePanel();
+}
+
+function finishActor(actor) {
+  scene.remove(actor.root);
+  disposeObjectResources(actor.bike);
+  disposeObjectResources(actor.visual.gear);
+  if (!characterTemplates[actor.modelKey]) disposeObjectResources(actor.visual.model);
+  const index = students.indexOf(actor);
+  if (index >= 0) students.splice(index, 1);
+}
+
+function updateActors(delta) {
+  for (const actor of [...students]) {
+    if (actor.state === "arriving") {
+      if (routeActor(actor, delta)) {
+        actor.state = "waitingEntry";
+        actor.waitTime = 0;
+        actor.visual.setMotion("idle");
+      }
+    } else if (actor.state === "toParking") {
+      if (routeActor(actor, delta)) {
+        actor.state = "needsParking";
+        actor.visual.setMotion("idle");
+        actor.bike.rotation.y = 0.18;
+        showToast(`${actor.name} đã đưa xe vào nhà xe. Căn xe vào ô vàng bằng E.`);
+      }
+    } else if (actor.state === "toExit") {
+      if (routeActor(actor, delta)) {
+        actor.state = "waitingExit";
+        actor.visual.setMotion("idle");
+      }
+    } else if (actor.state === "leaving" || actor.state === "rejected") {
+      if (routeActor(actor, delta)) finishActor(actor);
+    } else if (actor.state === "waitingEntry" || actor.state === "needsParking" || actor.state === "waitingExit") {
+      actor.waitTime += delta;
+    } else if (actor.state === "parked") {
+      actor.waitTime += delta;
+      if (actor.waitTime > 2.4) actor.visual.root.visible = false;
+    }
+    actor.visual.update(delta);
+  }
+}
+
+function updateEmployees(delta) {
+  if (save.employees <= 0) return;
+  for (const employee of employees) employee.visual.update(delta);
+  staffTimer += delta;
+  const waiting = students.find((student) => student.state === "waitingEntry" && student.waitTime > 2.1);
+  if (!waiting || staffTimer < 3.8) return;
+  staffTimer = 0;
+  inspectStudent(waiting, true);
+}
+
+function inspectStudent(student, assisted = false) {
+  if (student.state !== "waitingEntry") return;
+  const valid = student.valid;
+  const xp = assisted ? 8 : valid ? 30 : 12;
+  const reward = assisted ? 18 : valid ? 55 : 20;
+  recordMission("check");
+  if (valid) {
+    award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
+    sendToParking(student);
+  } else {
+    award(xp, reward, assisted ? "Đồng đội phát hiện thẻ không hợp lệ." : "Đã từ chối thẻ không hợp lệ.");
+    student.state = "rejected";
+    setRoute(student, [{ x: WORLD.entryLaneX, z: -30 }], "rejected");
+  }
+}
+
+function alignBike(student) {
+  if (student.state !== "needsParking") return;
+  student.state = "parked";
+  student.waitTime = 0;
+  student.bike.rotation.y = 0;
+  const spot = nextParkingPosition(student);
+  student.root.position.set(spot.x, 0, spot.z);
+  student.visual.setMotion("idle");
+  recordMission("park");
+  award(18, 45, "Xe đã nằm gọn trong ô đỗ.");
+}
+
+function checkExit(student) {
+  if (student.state !== "waitingExit") return;
+  recordMission("exit");
+  award(28, 70, "Đã kiểm tra thẻ ra cổng.");
+  setRoute(student, [{ x: WORLD.exitLaneX, z: -29 }], "leaving");
+}
+
+function getNearbyTarget() {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const student of students) {
+    if (!["waitingEntry", "needsParking", "waitingExit"].includes(student.state)) continue;
+    const distance = Math.hypot(student.root.position.x - player.position.x, student.root.position.z - player.position.z);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = student;
+    }
+  }
+  return nearest && nearestDistance < 3.9 ? { actor: nearest, distance: nearestDistance } : null;
+}
+
+function getNearbyBench() {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const bench of benches) {
+    const distance = Math.hypot(bench.position.x - player.position.x, bench.position.z - player.position.z);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = bench;
+    }
+  }
+  return nearest && nearestDistance < 2.4 ? { bench: nearest, distance: nearestDistance } : null;
+}
+
+function sitOnBench(bench) {
+  sitting = true;
+  activeBench = bench;
+  jumpVelocity = 0;
+  player.position.copy(bench.position);
+  yaw = bench.rotation;
+  pitch = 0;
+  playerVisual.setMotion("idle");
+  seatedVisual.position.copy(player.position);
+  seatedVisual.rotation.y = bench.rotation;
+  cameraUpdate();
+  showToast("Bạn đang ngồi nghỉ trên ghế gỗ. Nhấn E để đứng dậy.");
+}
+
+function standFromBench() {
+  if (activeBench) {
+    player.position.set(activeBench.position.x, 0, activeBench.position.z - 1);
+  }
+  jumpVelocity = 0;
+  sitting = false;
+  activeBench = null;
+  seatedVisual.visible = false;
+  cameraUpdate();
+}
+
+function updateInteractionUI() {
+  const prompt = $("#interaction-prompt");
+  const card = $("#target-card");
+  if (!running || currentPanel) {
+    prompt.classList.remove("is-visible");
+    card.classList.remove("is-visible");
+    return;
+  }
+  if (sitting) {
+    prompt.innerHTML = "<kbd>E</kbd> đứng dậy";
+    prompt.classList.add("is-visible");
+    card.classList.remove("is-visible");
+    return;
+  }
+  const target = getNearbyTarget();
+  if (!target) {
+    const nearbyBench = getNearbyBench();
+    if (nearbyBench) {
+      prompt.innerHTML = "<kbd>E</kbd> ngồi nghỉ trên ghế gỗ";
+      prompt.classList.add("is-visible");
+      $("#target-avatar").textContent = "GH";
+      $("#target-type").textContent = "GHẾ GỖ · KHU NGHỈ";
+      $("#target-name").textContent = "Ghế sân trường";
+      $("#target-id").textContent = "Nhấn E để ngồi nghỉ";
+      $("#target-distance").textContent = `${nearbyBench.distance.toFixed(1)}m`;
+      card.classList.add("is-visible");
+      return;
+    }
+    prompt.classList.remove("is-visible");
+    card.classList.remove("is-visible");
+    return;
+  }
+  const { actor, distance } = target;
+  $("#target-avatar").textContent = "SV";
+  let action = "";
+  let type = "";
+  if (actor.state === "waitingEntry") {
+    action = "kiểm tra thẻ sinh viên";
+    type = "SINH VIÊN · LÀN VÀO";
+  } else if (actor.state === "needsParking") {
+    action = "căn xe vào đúng ô";
+    type = "NHÀ XE · CẦN SẮP XẾP";
+  } else if (actor.state === "waitingExit") {
+    action = "xác nhận thẻ ra cổng";
+    type = "SINH VIÊN · LÀN RA";
+  }
+  prompt.innerHTML = `<kbd>E</kbd> ${action}`;
+  prompt.classList.add("is-visible");
+  $("#target-type").textContent = type;
+  $("#target-name").textContent = actor.name;
+  $("#target-id").textContent = actor.card ? `Mã thẻ: ${actor.card}` : "Xe đang chờ trong nhà xe";
+  $("#target-distance").textContent = `${distance.toFixed(1)}m`;
+  card.classList.add("is-visible");
+}
+
+function interact() {
+  if (!running) return;
+  if (sitting) {
+    standFromBench();
+    return;
+  }
+  if (currentPanel) return;
+  const target = getNearbyTarget();
+  if (!target) {
+    const nearbyBench = getNearbyBench();
+    if (nearbyBench) {
+      sitOnBench(nearbyBench.bench);
+      return;
+    }
+    showToast("Đi gần sinh viên hoặc xe cần xử lý rồi nhấn E.", "warn");
+    return;
+  }
+  const { actor } = target;
+  if (actor.state === "waitingEntry") inspectStudent(actor, false);
+  else if (actor.state === "needsParking") alignBike(actor);
+  else if (actor.state === "waitingExit") checkExit(actor);
+}
+
+function buyItem(id) {
+  const item = shopItems.find((entry) => entry.id === id);
+  if (!item) return;
+  if (save.owned.includes(item.id)) {
+    equipItem(item.id);
+    return;
+  }
+  if (save.money < item.price) {
+    showToast("Chưa đủ tiền. Hoàn thành nhiệm vụ để nhận thêm thưởng.", "warn");
+    return;
+  }
+  save.money -= item.price;
+  save.owned.push(item.id);
+  save.equipped[item.slot] = item.id;
+  applyPlayerGear();
+  saveProgress();
+  updateHud();
+  showToast(`Đã mua ${item.name}.`);
+}
+
+function equipItem(id) {
+  const item = shopItems.find((entry) => entry.id === id);
+  if (!item || !save.owned.includes(id)) return;
+  save.equipped[item.slot] = id;
+  applyPlayerGear();
+  saveProgress();
+  updateHud();
+  showToast(`Đã trang bị ${item.name}.`);
+}
+
+function hireEmployee() {
+  if (save.employees >= MAX_EMPLOYEES) {
+    showToast("Đội bảo vệ đã đủ nhân sự.", "warn");
+    return;
+  }
+  const price = 720 + save.employees * 280;
+  if (save.money < price) {
+    showToast("Chưa đủ kinh phí tuyển nhân viên bảo vệ.", "warn");
+    return;
+  }
+  save.money -= price;
+  save.employees += 1;
+  recordMission("staff");
+  placeEmployees();
+  saveProgress();
+  updateHud();
+  showToast("Đã tuyển bảo vệ. Nhân viên sẽ hỗ trợ kiểm tra thẻ ở làn vào.");
+}
+
+function handlePanelAction(event) {
+  const button = event.target.closest("[data-item-action], [data-action]");
+  if (!button) return;
+  const itemAction = button.dataset.itemAction;
+  if (itemAction === "buy") buyItem(button.dataset.itemId);
+  else if (itemAction === "equip") equipItem(button.dataset.itemId);
+  else if (itemAction === "hire") hireEmployee();
+  else if (button.dataset.action === "call-students") startStudentDeparture();
+  else if (button.dataset.action === "reset-progress") renderSettings(true);
+  else if (button.dataset.action === "confirm-reset-progress") resetProgress();
+  else if (button.dataset.action === "cancel-reset-progress") renderSettings();
+}
+
+function placeEmployees() {
+  while (employees.length < save.employees) {
+    const index = employees.length;
+    const employee = createActor({
+      name: index === 0 ? "Bảo vệ hỗ trợ" : `Nhân viên ${index + 1}`,
+      modelKey: "guard",
+      isGuard: true,
+      position: { x: -8.8 - index * 1.4, z: -12.7 + index * 1.9 },
+      status: "staff",
+    });
+    employee.bike.visible = false;
+    employee.root.rotation.y = Math.PI;
+    employee.visual.setMotion("idle");
+    employees.push(employee);
+  }
+}
+
+function createPlayer() {
+  player = new THREE.Group();
+  player.position.copy(playerStart);
+  scene.add(player);
+  playerVisual = createCharacterVisual("guard", true);
+  player.add(playerVisual.root);
+  playerGear = playerVisual.gear;
+  playerVisual.root.rotation.y = Math.PI;
+  seatedVisual = createSeatedGuardVisual();
+  seatedGear = createGear(seatedVisual, save.equipped, true);
+  seatedVisual.visible = false;
+  scene.add(seatedVisual);
+}
+
+function createSeatedGuardVisual() {
+  const group = new THREE.Group();
+  const uniform = makeMaterial(0x263b3b, 0.8);
+  const pants = makeMaterial(0x343c37, 0.86);
+  const skin = makeMaterial(0xc28d6b, 0.86);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.46, 4, 8), uniform);
+  torso.position.set(0, 1.03, 0.02);
+  torso.castShadow = true;
+  group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), skin);
+  head.position.set(0, 1.55, -0.02);
+  head.castShadow = true;
+  group.add(head);
+  for (const side of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 8), pants);
+    thigh.position.set(side * 0.12, 0.53, -0.25);
+    thigh.rotation.x = -Math.PI / 2;
+    thigh.castShadow = true;
+    group.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.28, 4, 8), pants);
+    shin.position.set(side * 0.12, 0.28, -0.48);
+    shin.castShadow = true;
+    group.add(shin);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.24, 4, 8), uniform);
+    arm.position.set(side * 0.28, 0.93, -0.13);
+    arm.rotation.x = -0.28;
+    arm.rotation.z = side * 0.16;
+    arm.castShadow = true;
+    group.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), skin);
+    hand.position.set(side * 0.28, 0.77, -0.25);
+    group.add(hand);
+  }
+  return group;
+}
+
+function setupRenderer() {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.domElement.id = "game-canvas";
+  renderer.domElement.tabIndex = 0;
+  sceneRoot.appendChild(renderer.domElement);
+
+  camera = new THREE.PerspectiveCamera(69, window.innerWidth / window.innerHeight, 0.1, 220);
+  camera.rotation.order = "YXZ";
+  camera.position.set(playerStart.x, 1.65, playerStart.z);
+}
+
+function cameraUpdate() {
+  if (!player) return;
+  if (playerVisual) playerVisual.root.rotation.y = Math.PI - yaw;
+  const forwardX = Math.sin(yaw);
+  const forwardZ = -Math.cos(yaw);
+  if (save.equipped.camera === "third" || camera.userData.thirdPerson) {
+    const target = new THREE.Vector3(player.position.x, player.position.y + (sitting ? 0.88 : 1.22), player.position.z);
+    const distance = sitting ? 4.2 : 9.2;
+    camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : 4.2), player.position.z - forwardZ * distance);
+    camera.lookAt(target);
+    playerVisual.root.visible = !sitting;
+    seatedVisual.visible = sitting;
+  } else {
+    camera.position.set(player.position.x, player.position.y + (sitting ? 1.13 : 1.63), player.position.z);
+    camera.rotation.set(pitch, -yaw, 0);
+    playerVisual.root.visible = false;
+    seatedVisual.visible = false;
+  }
+}
+
+let thirdPerson = false;
+function setCameraMode(value = !thirdPerson) {
+  thirdPerson = value;
+  if (camera) {
+    camera.userData.thirdPerson = thirdPerson;
+    camera.fov = thirdPerson ? 76 : 69;
+    camera.updateProjectionMatrix();
+  }
+  $("#camera-label").textContent = `GÓC NHÌN ${thirdPerson ? "3" : "1"}`;
+  $("#camera-button").title = `Đổi sang góc nhìn thứ ${thirdPerson ? "nhất" : "ba"} (V)`;
+  if (camera) cameraUpdate();
+}
+
+function resize() {
+  if (!renderer || !camera) return;
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.3 : 1.75));
+}
+
+function updatePlayer(delta) {
+  if (!running || currentPanel || sitting || !player) return;
+  if (jumpVelocity !== 0 || player.position.y > 0) {
+    player.position.y = Math.max(0, player.position.y + jumpVelocity * delta);
+    jumpVelocity -= 18 * delta;
+    if (player.position.y === 0) jumpVelocity = 0;
+  }
+  const forward = pressedKeys.has("KeyW") || pressedKeys.has("ArrowUp") || touchKeys.has("forward");
+  const back = pressedKeys.has("KeyS") || pressedKeys.has("ArrowDown") || touchKeys.has("back");
+  const left = pressedKeys.has("KeyA") || pressedKeys.has("ArrowLeft") || touchKeys.has("left");
+  const right = pressedKeys.has("KeyD") || pressedKeys.has("ArrowRight") || touchKeys.has("right");
+  const forwardAxis = Number(forward) - Number(back);
+  const sideAxis = Number(right) - Number(left);
+  desiredDirection.set(
+    Math.sin(yaw) * forwardAxis + Math.cos(yaw) * sideAxis,
+    0,
+    -Math.cos(yaw) * forwardAxis + Math.sin(yaw) * sideAxis,
+  );
+  if (desiredDirection.lengthSq() > 0) {
+    desiredDirection.normalize();
+    const runningFast = pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight");
+    const distance = (runningFast ? 7.1 : 4.25) * delta;
+    const stepX = desiredDirection.x * distance;
+    const stepZ = desiredDirection.z * distance;
+    const nextX = THREE.MathUtils.clamp(player.position.x + stepX, -35, 35);
+    const nextZ = THREE.MathUtils.clamp(player.position.z + stepZ, MAP_BOUNDS.minZ, 44);
+    let resolvedX = player.position.x;
+    let resolvedZ = player.position.z;
+    if (canPlayerOccupy(nextX, resolvedZ)) resolvedX = nextX;
+    if (canPlayerOccupy(resolvedX, nextZ)) resolvedZ = nextZ;
+    player.position.set(resolvedX, player.position.y, resolvedZ);
+    playerVisual.setMotion(runningFast ? "run" : "walk");
+    playerVisual.root.rotation.y = Math.PI - yaw;
+  } else {
+    playerVisual.setMotion("idle");
+  }
+}
+
+function drawMinimap() {
+  const context = mapContext;
+  const width = canvasMap.width;
+  const height = canvasMap.height;
+  const padding = 12;
+  const scaleX = (width - padding * 2) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
+  const scaleZ = (height - padding * 2) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = "rgba(15,29,28,.94)";
+  context.fillRect(0, 0, width, height);
+  const toMap = (x, z) => ({
+    x: padding + (x - MAP_BOUNDS.minX) * scaleX,
+    y: height - padding - (z - MAP_BOUNDS.minZ) * scaleZ,
+  });
+  const drawWorldRect = (x, z, rectWidth, rectDepth, color) => {
+    const topLeft = toMap(x - rectWidth / 2, z + rectDepth / 2);
+    context.fillStyle = color;
+    context.fillRect(topLeft.x, topLeft.y, rectWidth * scaleX, rectDepth * scaleZ);
+  };
+
+  drawWorldRect(0, 18.5, 74, 79, "#3e4745");
+  drawWorldRect(0, (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) / 2, 25, MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ, "#59615d");
+  drawWorldRect(0, 48, 70, 13, "#77796f");
+  drawWorldRect(0, 48, 25, 15, "#626a62");
+  drawWorldRect(WORLD.parkingX, WORLD.parkingZ, WORLD.parkingWidth, WORLD.parkingDepth, "#827c65");
+  const campusTop = toMap(-37, 58);
+  context.strokeStyle = "rgba(216,207,172,.72)";
+  context.lineWidth = 2;
+  context.strokeRect(campusTop.x, campusTop.y, 74 * scaleX, 79 * scaleZ);
+  context.strokeStyle = "#d6c477";
+  context.lineWidth = 1;
+  for (let row = 0; row < 2; row += 1) {
+    for (let slot = 0; slot < 5; slot += 1) {
+      const x = WORLD.parkingX - 7 + slot * 3.05;
+      const z = WORLD.parkingZ - 4.7 + row * 8.5;
+      const topLeft = toMap(x - 1.2, z + 1.5);
+      context.strokeRect(topLeft.x, topLeft.y, 2.4 * scaleX, 3 * scaleZ);
+    }
+  }
+  drawWorldRect(WORLD.entryLaneX, WORLD.entryGateZ, 3.6, 1.5, "#9aca74");
+  drawWorldRect(WORLD.exitLaneX, WORLD.entryGateZ, 3.6, 1.5, "#d5a36d");
+  context.fillStyle = "#c8d2c8";
+  context.font = "600 10px 'DM Mono', monospace";
+  const schoolLabel = toMap(0, 48);
+  context.fillText("TÒA NHÀ", schoolLabel.x - 20, schoolLabel.y + 4);
+  const parkingLabel = toMap(WORLD.parkingX, WORLD.parkingZ);
+  context.fillText("NHÀ XE", parkingLabel.x - 18, parkingLabel.y + 4);
+  context.fillStyle = "#c7ef75";
+  context.font = "9px 'DM Mono', monospace";
+  context.fillText("VÀO", toMap(-4, -18).x - 11, toMap(-4, -18).y - 5);
+  context.fillStyle = "#dda678";
+  context.fillText("RA", toMap(4, -18).x - 5, toMap(4, -18).y - 5);
+  for (const student of students) {
+    const point = toMap(student.root.position.x, student.root.position.z);
+    context.fillStyle = student.state === "waitingExit" ? "#e5a56e" : "#f2cb72";
+    context.beginPath();
+    context.arc(point.x, point.y, 3, 0, Math.PI * 2);
+    context.fill();
+  }
+  const playerPoint = toMap(player.position.x, player.position.z);
+  context.fillStyle = "#c8ef75";
+  context.beginPath();
+  context.arc(playerPoint.x, playerPoint.y, 4.3, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "rgba(200,239,117,.75)";
+  context.lineWidth = 1.5;
+  const heading = toMap(player.position.x + Math.sin(yaw) * 2.5, player.position.z - Math.cos(yaw) * 2.5);
+  context.beginPath();
+  context.moveTo(playerPoint.x, playerPoint.y);
+  context.lineTo(heading.x, heading.y);
+  context.stroke();
+}
+
+function updateShiftClock() {
+  const total = (7 * 60 + 30 + Math.floor(shiftElapsed / 15)) % (24 * 60);
+  const hour = String(Math.floor(total / 60)).padStart(2, "0");
+  const minute = String(total % 60).padStart(2, "0");
+  $("#shift-clock").textContent = `${hour}:${minute}`;
+  const target = students.some((student) => student.state === "waitingEntry")
+    ? "Sinh viên đang chờ ở làn vào. Tiếp cận và kiểm tra thẻ bằng E."
+    : students.some((student) => student.state === "needsParking")
+      ? "Một xe vừa đến nhà xe. Đi tới xe và căn vào ô đỗ."
+      : students.some((student) => student.state === "waitingExit")
+        ? "Sinh viên đang chờ tại làn ra. Xác minh thẻ để kết thúc lượt."
+        : "Theo dõi hai làn cổng và giữ cho nhà xe gọn gàng.";
+  $("#shift-objective").textContent = target;
+  const next = missions.find((mission) => !save.completed[mission.id]);
+  $("#shift-next-text").textContent = next
+    ? `Nhiệm vụ kế tiếp: ${next.name.toLowerCase()} · ${missionValue(next)}/${next.target}`
+    : "Đã hoàn thành các nhiệm vụ ca trực hiện tại.";
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = Math.min(clock.getDelta(), 0.05);
+  if (running) {
+    shiftElapsed += delta;
+    updatePlayer(delta);
+    updateActors(delta);
+    updateEmployees(delta);
+    spawnTimer -= delta;
+    if (spawnTimer <= 0) {
+      spawnStudent();
+      spawnTimer = 10.5 + Math.random() * 4.5;
+    }
+    updateShiftClock();
+    updateInteractionUI();
+  }
+  playerVisual?.update(delta);
+  cameraUpdate();
+  mapTimer += delta;
+  if (mapTimer > 0.18 && running) {
+    drawMinimap();
+    mapTimer = 0;
+  }
+  renderer.render(scene, camera);
+}
+
+function configureControls() {
+  renderer.domElement.addEventListener("click", () => {
+    if (running && !currentPanel && renderer.domElement.requestPointerLock && !pointerLocked) renderer.domElement.requestPointerLock();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    pointerLocked = document.pointerLockElement === renderer.domElement;
+    $("#crosshair").classList.toggle("is-visible", running && !currentPanel);
+  });
+  document.addEventListener("mousemove", (event) => {
+    if (!pointerLocked || currentPanel) return;
+    yaw += event.movementX * 0.00225;
+    pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.0019, -0.53, 0.5);
+  });
+  window.addEventListener("keydown", (event) => {
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
+    pressedKeys.add(event.code);
+    if (event.repeat) return;
+    if (event.code === "Space") {
+      if (running && !currentPanel && !sitting && player && player.position.y === 0) jumpVelocity = 6.4;
+      return;
+    }
+    if (event.code === "KeyE") interact();
+    if (event.code === "KeyV") setCameraMode();
+    if (event.code === "KeyJ") openPanel("missions");
+    if (event.code === "KeyB") openPanel("shop");
+    if (event.code === "KeyI") openPanel("inventory");
+    if (event.code === "Escape" && currentPanel) closePanel();
+  });
+  window.addEventListener("keyup", (event) => pressedKeys.delete(event.code));
+  window.addEventListener("blur", () => pressedKeys.clear());
+  window.addEventListener("resize", resize);
+  $("#camera-button").addEventListener("click", () => setCameraMode());
+  $("#settings-button").addEventListener("click", () => openPanel("settings"));
+  $("#start-button").addEventListener("click", () => {
+    running = true;
+    startScreen.classList.add("is-hidden");
+    showGameHud();
+    spawnStudent();
+    renderer.domElement.focus();
+    renderer.domElement.requestPointerLock?.();
+  });
+  $("#panel-backdrop").addEventListener("click", closePanel);
+  $("#close-panel").addEventListener("click", closePanel);
+  $("#panel-tabs").addEventListener("click", (event) => {
+    const tab = event.target.closest("[data-panel-tab]");
+    if (tab) renderPanel(tab.dataset.panelTab);
+  });
+  $("#panel-content").addEventListener("click", handlePanelAction);
+  $("#open-missions").addEventListener("click", () => openPanel("missions"));
+  $("#call-students").addEventListener("click", startStudentDeparture);
+  $("#touch-interact").addEventListener("pointerdown", (event) => { event.preventDefault(); interact(); });
+  document.querySelectorAll("[data-panel]").forEach((button) => {
+    button.addEventListener("click", () => openPanel(button.dataset.panel));
+  });
+  document.querySelectorAll("[data-move]").forEach((button) => {
+    const key = button.dataset.move;
+    button.addEventListener("pointerdown", (event) => { event.preventDefault(); touchKeys.add(key); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((eventName) => button.addEventListener(eventName, () => touchKeys.delete(key)));
+  });
+}
+
+async function loadCharacterAssets() {
+  const loader = new GLTFLoader();
+  const assets = [
+    ["guard", "./assets/models/OldClassy_Male.glb"],
+    ["casualMale", "./assets/models/Casual2_Male.glb"],
+    ["casualFemale", "./assets/models/Casual_Female.glb"],
+  ];
+  const results = await Promise.all(assets.map(async ([key, url]) => {
+    try {
+      const gltf = await loader.loadAsync(url);
+      return { key, gltf };
+    } catch (error) {
+      assetWarningCount += 1;
+      console.error(`Không tải được model ${url}; sẽ dùng nhân vật dự phòng.`, error);
+      return { key, gltf: null };
+    }
+  }));
+  for (const { key, gltf } of results) {
+    if (gltf) characterTemplates[key] = gltf;
+  }
+  if (assetWarningCount) {
+    loadingError.textContent = "Một số model chưa tải được; game sẽ dùng nhân vật 3D dự phòng.";
+    loadingError.style.display = "block";
+    loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
+  } else {
+    loadStatus.textContent = "Khuôn viên và 3 model nhân vật đã sẵn sàng.";
+  }
+}
+
+async function initialize() {
+  try {
+    setupRenderer();
+    buildCampus();
+    buildPlayerColliders();
+    createPlayer();
+    configureControls();
+    updateHud();
+    setCameraMode(false);
+    await loadCharacterAssets();
+    if (playerVisual) {
+      player.remove(playerVisual.root);
+      playerVisual = createCharacterVisual("guard", true);
+      player.add(playerVisual.root);
+      playerGear = playerVisual.gear;
+    }
+    placeEmployees();
+    startButton.disabled = false;
+    $(".button-label").textContent = "BẮT ĐẦU CA TRỰC";
+    animate();
+  } catch (error) {
+    console.error("Không thể khởi tạo game 3D.", error);
+    loadStatus.textContent = "Không khởi tạo được cảnh 3D. Hãy thử tải lại trang.";
+    startButton.disabled = true;
+    loadingError.textContent = "Cảnh 3D gặp lỗi khởi tạo. Mở Developer Console để xem chi tiết.";
+    loadingError.style.display = "block";
+  }
+}
+
+initialize();
