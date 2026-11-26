@@ -80,16 +80,20 @@
         </nav>
       </header>
 
-      <section id="shift-card" class="shift-card" aria-live="polite">
-        <div class="shift-card-top"><span class="live-dot"></span><span>CA ĐANG DIỄN RA</span><span id="shift-clock">07:30</span></div>
-        <p id="shift-objective">Đến gần cổng vào để bắt đầu kiểm tra thẻ sinh viên.</p>
-        <div class="shift-next"><span class="shift-next-icon">↳</span><span id="shift-next-text">Nhiệm vụ kế tiếp: kiểm tra 3 thẻ sinh viên</span></div>
+      <section id="shift-card" class="shift-card hud-card" aria-live="polite">
+        <div class="shift-card-top"><span class="live-dot"></span><span class="hud-card-title">CA ĐANG DIỄN RA</span><span id="shift-clock">07:30</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="ca đang diễn ra" aria-controls="shift-card-content" aria-expanded="true" aria-label="Thu gọn ca đang diễn ra">−</button></div>
+        <div id="shift-card-content">
+          <p id="shift-objective">Đến gần cổng vào để bắt đầu kiểm tra thẻ sinh viên.</p>
+          <div class="shift-next"><span class="shift-next-icon">↳</span><span id="shift-next-text">Nhiệm vụ kế tiếp: kiểm tra 3 thẻ sinh viên</span></div>
+        </div>
       </section>
 
-      <section class="mini-map-wrap" aria-label="Bản đồ khuôn viên">
-        <div class="map-heading"><span>TỔNG QUAN KHUÔN VIÊN</span><span class="map-live">● LIVE</span></div>
-        <canvas id="minimap" width="320" height="260"></canvas>
-        <div class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></div>
+      <section class="mini-map-wrap hud-card" aria-label="Bản đồ khuôn viên">
+        <div class="map-heading"><span class="hud-card-title">TỔNG QUAN KHUÔN VIÊN</span><span class="map-live">● LIVE</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="tổng quan khuôn viên" aria-controls="campus-overview-content" aria-expanded="true" aria-label="Thu gọn tổng quan khuôn viên">−</button></div>
+        <div id="campus-overview-content">
+          <canvas id="minimap" width="320" height="260"></canvas>
+          <div class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></div>
+        </div>
       </section>
 
       <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i></div>
@@ -100,10 +104,12 @@
         <span class="target-distance" id="target-distance">2.4m</span>
       </div>
 
-      <aside id="mission-peek" class="mission-peek">
-        <div class="peek-heading"><span>CA TRỰC HÔM NAY</span><button id="open-missions" class="text-button">CHI TIẾT ↗</button></div>
-        <div id="peek-missions"></div>
-        <button id="call-students" class="button button-quiet"><span>☀</span> BẮT ĐẦU TAN HỌC</button>
+      <aside id="mission-peek" class="mission-peek hud-card">
+        <div class="peek-heading"><span class="hud-card-title">CA TRỰC HÔM NAY</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="ca trực hôm nay" aria-controls="mission-peek-content" aria-expanded="true" aria-label="Thu gọn ca trực hôm nay">−</button><button id="open-missions" class="text-button">CHI TIẾT ↗</button></div>
+        <div id="mission-peek-content">
+          <div id="peek-missions"></div>
+          <button id="call-students" class="button button-quiet"><span>☀</span> BẮT ĐẦU TAN HỌC</button>
+        </div>
       </aside>
 
       <div class="scene-caption"><span class="caption-line"></span><span>ĐẠI HỌC DUY TÂN · CƠ SỞ QUANG TRUNG</span></div>
