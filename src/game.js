@@ -1981,6 +1981,17 @@ function configureControls() {
   $("#panel-content").addEventListener("click", handlePanelAction);
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
   $("#call-students").addEventListener("click", startStudentDeparture);
+  document.querySelectorAll("[data-card-toggle]").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const content = document.getElementById(toggle.getAttribute("aria-controls"));
+      const expanded = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", String(!expanded));
+      toggle.setAttribute("aria-label", `${expanded ? "Mở rộng" : "Thu gọn"} ${toggle.dataset.cardName}`);
+      toggle.textContent = expanded ? "+" : "−";
+      content.hidden = expanded;
+      toggle.closest(".hud-card").classList.toggle("is-collapsed", expanded);
+    });
+  });
   $("#touch-interact").addEventListener("pointerdown", (event) => { event.preventDefault(); interact(); });
   document.querySelectorAll("[data-panel]").forEach((button) => {
     button.addEventListener("click", () => openPanel(button.dataset.panel));
