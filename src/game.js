@@ -37,6 +37,9 @@ const WORLD = {
   parkingDepth: 25,
 };
 
+const GUARD_OFFICE_POSITION = { x: -10, z: -15.2 };
+const GUARD_OFFICE_WIDTH = 5.6;
+const GUARD_OFFICE_DEPTH = 5.4;
 const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
 const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
@@ -477,8 +480,9 @@ let moonLight;
 let sunOrb;
 let moonOrb;
 let starField;
-let officeRoof;
-let officeBackWall;
+let officeDoor;
+let officeDoorCollider;
+let officeDoorAngle = 0;
 let player;
 let playerVisual;
 let playerGear;
@@ -1109,6 +1113,7 @@ function containsPlayerCenter(x, z, collider) {
 
 function canPlayerOccupy(x, z, playerY = 0) {
   for (const collider of playerColliders) {
+    if (collider === officeDoorCollider && officeDoorAngle < -0.5) continue;
     if (!overlapsPlayerCollider(x, z, collider)) continue;
     // Allow walking beneath overhead structures (e.g., gate header beams).
     if (collider.minY !== undefined && playerY + PLAYER_HEIGHT <= collider.minY) continue;
@@ -1472,15 +1477,6 @@ function buildFrontGate() {
   addSign(scene, "CỔNG VÀO", "SINH VIÊN · CHECK IN", 4.8, [WORLD.entryLaneX, 4.3, WORLD.entryGateZ - 0.74], "#173a36");
   addSign(scene, "CỔNG RA", "TAN HỌC · CHECK OUT", 4.8, [WORLD.exitLaneX, 4.3, WORLD.entryGateZ - 0.74], "#443a30");
 
-  // Keep the approach divider clear while the security office sits beside the entry lane.
-  const rail = makeMaterial(0x42624f, 0.68, 0.2);
-  for (let index = 0; index < 10; index += 1) {
-    const z = WORLD.entryGateZ + index * 4.54;
-    const x = -13.6;
-    makeBox(scene, 0.14, 1.1, 0.15, charcoal, [x, 0.55, z], false, true);
-    if (index < 9) makeBox(scene, 0.15, 0.14, 4.54, rail, [x, 0.88, z + 2.27], false, true);
-  }
-
   for (const lane of [
     { x: WORLD.entryLaneX, label: "CHECK IN", color: 0x9aca74 },
     { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
@@ -1500,7 +1496,7 @@ function buildFrontGate() {
 
 function buildGuardOffice() {
   const office = new THREE.Group();
-  office.position.set(-10, 0, -12.2);
+  office.position.set(GUARD_OFFICE_POSITION.x, 0, GUARD_OFFICE_POSITION.z);
   scene.add(office);
 
   const wall = makeMaterial(0xd0c8b3, 0.9);
@@ -1516,8 +1512,8 @@ function buildGuardOffice() {
     opacity: 0.27,
     side: THREE.DoubleSide,
   });
-  const officeWidth = 5.6;
-  const officeDepth = 5.4;
+  const officeWidth = GUARD_OFFICE_WIDTH;
+  const officeDepth = GUARD_OFFICE_DEPTH;
   const halfWidth = officeWidth / 2;
   const halfDepth = officeDepth / 2;
 
@@ -1536,11 +1532,23 @@ function buildGuardOffice() {
   makeBox(office, 0.09, 1.68, 0.12, trim, [1.94, 1.62, frontZ - 0.06], false);
   makeBox(office, 0.055, 1.5, 0.13, trim, [0, 1.62, frontZ - 0.08], false);
 
-  for (const x of [-halfWidth + 0.11, halfWidth - 0.11]) {
-    makeBox(office, 0.22, 3.02, officeDepth, wall, [x, 1.51, 0], true, true);
+  const leftSideX = -halfWidth + 0.11;
+  const rightSideX = halfWidth - 0.11;
+  makeBox(office, 0.22, 3.02, officeDepth, wall, [leftSideX, 1.51, 0], true, true);
+  makeBox(office, 0.22, 0.84, officeDepth, wall, [rightSideX, 0.42, 0], true, true);
+  makeBox(office, 0.22, 0.42, officeDepth, wall, [rightSideX, 2.8, 0], true, true);
+  for (const z of [-2.01, 1.96]) {
+    makeBox(office, 0.22, 1.55, 1.38, stone, [rightSideX, 1.62, z], true, true);
   }
+  makeBox(office, 0.035, 1.48, 2.4, glass, [rightSideX + 0.07, 1.62, -0.05], false);
+  makeBox(office, 0.12, 0.09, 2.6, trim, [rightSideX + 0.06, 2.42, -0.05], false);
+  makeBox(office, 0.12, 0.09, 2.6, trim, [rightSideX + 0.06, 0.82, -0.05], false);
+  for (const z of [-1.3, 1.2]) {
+    makeBox(office, 0.12, 1.68, 0.09, trim, [rightSideX + 0.06, 1.62, z], false);
+  }
+  makeBox(office, 0.13, 1.5, 0.055, trim, [rightSideX + 0.08, 1.62, -0.05], false);
 
-  officeBackWall = new THREE.Group();
+  const officeBackWall = new THREE.Group();
   office.add(officeBackWall);
   for (const x of [-1.67, 1.67]) {
     makeBox(officeBackWall, 2.26, 3.02, 0.22, wall, [x, 1.51, halfDepth], true, true);
@@ -1552,28 +1560,74 @@ function buildGuardOffice() {
   makeBox(office, 1.62, 0.12, 0.16, trim, [0, 2.35, halfDepth - 0.04], false);
 
   const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x39453f, roughness: 0.58, metalness: 0.2 });
-  officeRoof = makeBox(office, officeWidth + 0.3, 0.18, officeDepth + 0.3, roofMaterial, [0, 3.18, 0], false);
-  officeRoof.castShadow = false;
+  const roof = new THREE.Group();
+  office.add(roof);
+  makeBox(roof, officeWidth, 0.12, officeDepth, makeMaterial(0xd0c8b3, 0.92), [0, 3.02, 0], false);
+  for (const side of [-1, 1]) {
+    const slope = makeBox(roof, 3.08, 0.16, officeDepth + 0.5, roofMaterial, [side * 1.39, 3.48, 0], true);
+    slope.rotation.z = side * 0.28;
+    makeBox(roof, 0.14, 0.24, officeDepth + 0.56, makeMaterial(0x887d68, 0.84), [side * 2.82, 3.12, 0], true);
+  }
+  makeBox(roof, 0.28, 0.16, officeDepth + 0.58, makeMaterial(0x887d68, 0.84), [0, 3.92, 0], true);
+  for (const z of [-halfDepth - 0.16, halfDepth + 0.16]) {
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-2.82, 3.08);
+    gableShape.lineTo(2.82, 3.08);
+    gableShape.lineTo(0, 3.88);
+    gableShape.closePath();
+    const gable = new THREE.Mesh(
+      new THREE.ShapeGeometry(gableShape),
+      new THREE.MeshStandardMaterial({ color: 0x39453f, roughness: 0.72, side: THREE.DoubleSide }),
+    );
+    gable.position.z = z;
+    gable.castShadow = true;
+    roof.add(gable);
+  }
+
+  const doorFrame = makeMaterial(0x887d68, 0.84);
+  makeBox(officeBackWall, 0.13, 2.48, 0.24, doorFrame, [-0.59, 1.24, halfDepth], true);
+  makeBox(officeBackWall, 0.13, 2.48, 0.24, doorFrame, [0.59, 1.24, halfDepth], true);
+  makeBox(officeBackWall, 1.3, 0.16, 0.24, doorFrame, [0, 2.52, halfDepth], true);
+  makeBox(officeBackWall, 1.08, 0.12, 0.32, doorFrame, [0, 0.06, halfDepth], false);
+
+  officeDoor = new THREE.Group();
+  officeDoor.position.set(-0.49, 0, halfDepth + 0.04);
+  office.add(officeDoor);
+  makeBox(officeDoor, 1.02, 2.38, 0.12, makeMaterial(0x604735, 0.76), [0.51, 1.2, 0], true);
+  makeBox(officeDoor, 0.78, 1.72, 0.035, makeMaterial(0x795b42, 0.79), [0.51, 1.25, 0.078], false);
+  makeBox(officeDoor, 0.08, 0.13, 0.07, makeMaterial(0xc5a664, 0.44, 0.54), [0.87, 1.12, 0.1], false);
+  officeDoorCollider = {
+    kind: "box",
+    minX: GUARD_OFFICE_POSITION.x - 0.54,
+    maxX: GUARD_OFFICE_POSITION.x + 0.54,
+    minY: 0,
+    maxY: 2.42,
+    minZ: GUARD_OFFICE_POSITION.z + halfDepth - 0.12,
+    maxZ: GUARD_OFFICE_POSITION.z + halfDepth + 0.12,
+    jumpable: false,
+  };
+  playerColliders.push(officeDoorCollider);
+
   addSign(office, "PHÒNG TRỰC BAN", "AN NINH · QUANG TRUNG", 4.5, [0, 3.48, frontZ - 0.18], "#263c38");
 
-  makeBox(office, 1.9, 0.12, 0.78, wood, [-1.03, 0.83, -0.82], true, true);
-  makeBox(office, 1.68, 0.63, 0.56, wood, [-1.03, 0.43, -0.82], true, true);
+  makeBox(office, 1.9, 0.12, 0.78, wood, [1.42, 0.83, -0.82], true, true);
+  makeBox(office, 1.68, 0.63, 0.56, wood, [1.42, 0.43, -0.82], true, true);
   const monitor = makeMaterial(0x263943, 0.42, 0.24);
-  makeBox(office, 0.84, 0.55, 0.07, monitor, [-1.03, 1.22, -1.05], false);
-  makeBox(office, 0.2, 0.08, 0.14, trim, [-1.03, 0.94, -0.93], false);
-  makeBox(office, 0.45, 0.035, 0.27, makeMaterial(0xd9d3be, 0.9), [-0.28, 0.91, -0.78], false);
+  makeBox(office, 0.84, 0.55, 0.07, monitor, [1.42, 1.22, -1.05], false);
+  makeBox(office, 0.2, 0.08, 0.14, trim, [1.42, 0.94, -0.93], false);
+  makeBox(office, 0.45, 0.035, 0.27, makeMaterial(0xd9d3be, 0.9), [2.17, 0.91, -0.78], false);
   const deskLamp = makeMaterial(0xd7b66e, 0.48, 0.25);
-  makeBox(office, 0.12, 0.42, 0.12, trim, [-1.72, 1.1, -0.9], false);
-  makeBox(office, 0.42, 0.08, 0.32, deskLamp, [-1.72, 1.36, -0.9], false);
-  addNightLight(office, 0xffd18c, 1.25, 8, [-1.72, 1.62, -0.9]);
+  makeBox(office, 0.12, 0.42, 0.12, trim, [0.73, 1.1, -0.9], false);
+  makeBox(office, 0.42, 0.08, 0.32, deskLamp, [0.73, 1.36, -0.9], false);
+  addNightLight(office, 0xffd18c, 1.25, 8, [0.73, 1.62, -0.9]);
 
   const chairMaterial = makeMaterial(0x34443f, 0.74);
-  makeBox(office, 0.72, 0.12, 0.7, chairMaterial, [-1.03, 0.52, 0.28], false);
-  makeBox(office, 0.72, 0.68, 0.12, chairMaterial, [-1.03, 0.87, 0.62], false);
-  makeBox(office, 0.12, 0.46, 0.12, trim, [-1.29, 0.27, 0.28], false);
-  makeBox(office, 0.12, 0.46, 0.12, trim, [-0.77, 0.27, 0.28], false);
+  makeBox(office, 0.72, 0.12, 0.7, chairMaterial, [1.42, 0.52, 0.28], false);
+  makeBox(office, 0.72, 0.68, 0.12, chairMaterial, [1.42, 0.87, 0.62], false);
+  makeBox(office, 0.12, 0.46, 0.12, trim, [1.16, 0.27, 0.28], false);
+  makeBox(office, 0.12, 0.46, 0.12, trim, [1.68, 0.27, 0.28], false);
   benches.push({
-    position: new THREE.Vector3(-11.03, 0, -11.92),
+    position: new THREE.Vector3(GUARD_OFFICE_POSITION.x + 1.42, 0, GUARD_OFFICE_POSITION.z + 0.28),
     rotation: 0,
     label: "Ghế bàn trực",
     type: "PHÒNG TRỰC BAN · BÀN LÀM VIỆC",
@@ -1581,14 +1635,14 @@ function buildGuardOffice() {
 
   const bedFrame = makeMaterial(0x70543a, 0.82);
   const mattress = makeMaterial(0xd1c9b8, 0.96);
-  makeBox(office, 1.42, 0.3, 2.08, bedFrame, [1.42, 0.24, 0.48], true, true);
-  makeBox(office, 1.38, 0.22, 2.02, mattress, [1.42, 0.5, 0.48], false);
-  makeBox(office, 0.72, 0.16, 0.52, makeMaterial(0xe5dfcf, 0.98), [1.42, 0.69, -0.2], false);
-  makeBox(office, 1.5, 0.88, 0.12, bedFrame, [1.42, 0.52, -0.62], true, true);
-  makeBox(office, 0.52, 0.62, 0.52, wood, [2.28, 0.31, 1.25], true, true);
-  makeBox(office, 0.56, 0.08, 0.56, deskLamp, [2.28, 0.66, 1.25], false);
+  makeBox(office, 1.42, 0.3, 2.08, bedFrame, [-1.42, 0.24, 0.48], true, true);
+  makeBox(office, 1.38, 0.22, 2.02, mattress, [-1.42, 0.5, 0.48], false);
+  makeBox(office, 0.72, 0.16, 0.52, makeMaterial(0xe5dfcf, 0.98), [-1.42, 0.69, -0.2], false);
+  makeBox(office, 1.5, 0.88, 0.12, bedFrame, [-1.42, 0.52, -0.62], true, true);
+  makeBox(office, 0.52, 0.62, 0.52, wood, [-2.28, 0.31, 1.25], true, true);
+  makeBox(office, 0.56, 0.08, 0.56, deskLamp, [-2.28, 0.66, 1.25], false);
   sleepBeds.push({
-    position: new THREE.Vector3(-9.65, 0, -11.35),
+    position: new THREE.Vector3(GUARD_OFFICE_POSITION.x - 0.25, 0, GUARD_OFFICE_POSITION.z + 0.75),
     label: "Giường nghỉ trực ban",
   });
 
@@ -2449,16 +2503,43 @@ function sitOnBench(bench) {
   showToast(`Bạn đang ngồi nghỉ. Nhấn ${getKeyBindingLabel("interact")} để đứng dậy.`);
 }
 
-function standFromBench() {
-  if (activeBench) {
-    const exitX = Math.sin(activeBench.rotation);
-    const exitZ = -Math.cos(activeBench.rotation);
-    player.position.set(
-      activeBench.position.x + exitX,
-      0,
-      activeBench.position.z + exitZ,
-    );
+function findBenchExitPosition(bench) {
+  const rotation = bench.rotation || 0;
+  const forwardX = Math.sin(rotation);
+  const forwardZ = -Math.cos(rotation);
+  const rightX = Math.cos(rotation);
+  const rightZ = Math.sin(rotation);
+  const directions = [
+    [-forwardX, -forwardZ],
+    [rightX, rightZ],
+    [-rightX, -rightZ],
+    [forwardX, forwardZ],
+  ];
+
+  for (const distance of [0.9, 1.25, 1.65, 2.1]) {
+    for (const [directionX, directionZ] of directions) {
+      const x = bench.position.x + directionX * distance;
+      const z = bench.position.z + directionZ * distance;
+      const y = getPlayerSupportHeight(x, z);
+      if (canPlayerOccupy(x, z, y)) return new THREE.Vector3(x, y, z);
+    }
   }
+
+  for (const distance of [0.9, 1.4, 1.9, 2.4, 3]) {
+    for (let index = 0; index < 16; index += 1) {
+      const angle = index / 16 * Math.PI * 2;
+      const x = bench.position.x + Math.cos(angle) * distance;
+      const z = bench.position.z + Math.sin(angle) * distance;
+      const y = getPlayerSupportHeight(x, z);
+      if (canPlayerOccupy(x, z, y)) return new THREE.Vector3(x, y, z);
+    }
+  }
+
+  return playerStart.clone();
+}
+
+function standFromBench() {
+  if (activeBench) player.position.copy(findBenchExitPosition(activeBench));
   jumpVelocity = 0;
   sitting = false;
   activeBench = null;
@@ -2708,7 +2789,7 @@ function placeEmployees() {
   while (employees.length < save.employees) {
     const index = employees.length;
     /* Xuất phát từ bốt bảo vệ */
-    const spawnPos = { x: -10.7, z: -12.2 };
+    const spawnPos = { x: GUARD_OFFICE_POSITION.x - 0.7, z: GUARD_OFFICE_POSITION.z };
     const employee = createActor({
       name: index === 0 ? "Bảo vệ hỗ trợ" : `Nhân viên ${index + 1}`,
       modelKey: "guard",
@@ -2871,8 +2952,24 @@ function cameraUpdate() {
   const forwardZ = -Math.cos(yaw);
   if (save.equipped.camera === "third" || camera.userData.thirdPerson) {
     const target = new THREE.Vector3(player.position.x, player.position.y + (sitting ? 0.88 : 1.22), player.position.z);
-    const distance = sitting ? 4.2 : 9.2;
-    camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : 4.2), player.position.z - forwardZ * distance);
+    const localX = player.position.x - GUARD_OFFICE_POSITION.x;
+    const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
+    const insideOffice = Math.abs(localX) < 2.45 && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 + 0.2;
+    const distance = sitting ? 4.2 : insideOffice ? 2.2 : 9.2;
+    camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : insideOffice ? 2.25 : 4.2), player.position.z - forwardZ * distance);
+    if (insideOffice) {
+      camera.position.x = THREE.MathUtils.clamp(
+        camera.position.x,
+        GUARD_OFFICE_POSITION.x - 2.35,
+        GUARD_OFFICE_POSITION.x + 2.35,
+      );
+      camera.position.y = Math.min(camera.position.y, 2.82);
+      camera.position.z = THREE.MathUtils.clamp(
+        camera.position.z,
+        GUARD_OFFICE_POSITION.z - 2.35,
+        GUARD_OFFICE_POSITION.z + 2.35,
+      );
+    }
     camera.lookAt(target);
     playerVisual.root.visible = !sitting;
     seatedVisual.visible = sitting;
@@ -2882,6 +2979,17 @@ function cameraUpdate() {
     playerVisual.root.visible = false;
     seatedVisual.visible = false;
   }
+}
+
+function updateOfficeDoor(delta) {
+  if (!officeDoor || !player || !running) return;
+  const localX = player.position.x - GUARD_OFFICE_POSITION.x;
+  const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
+  const nearDoor = Math.abs(localX) < 1.65
+    && Math.abs(localZ - GUARD_OFFICE_DEPTH / 2) < 1.8;
+  const targetAngle = nearDoor ? -Math.PI / 2 : 0;
+  officeDoorAngle += THREE.MathUtils.clamp(targetAngle - officeDoorAngle, -3.8 * delta, 3.8 * delta);
+  officeDoor.rotation.y = officeDoorAngle;
 }
 
 let thirdPerson = false;
@@ -3080,14 +3188,6 @@ function updateWorldLighting(minutes) {
     light.visible = nightStrength > 0.08;
   }
 
-  if (officeRoof && officeBackWall && player) {
-    const localX = player.position.x + 10;
-    const localZ = player.position.z + 12.2;
-    const insideOffice = Math.abs(localX) < 2.45 && Math.abs(localZ) < 2.25;
-    const nearOffice = Math.hypot(localX, localZ) < 8;
-    officeRoof.visible = !nearOffice;
-    officeBackWall.visible = !insideOffice;
-  }
 }
 
 function advanceGameTime(realDelta) {
@@ -3189,6 +3289,7 @@ function animate() {
         worldLightingTimer = 0;
       }
       updatePlayer(delta);
+      updateOfficeDoor(delta);
       updateActors(delta);
       updateEmployees(delta);
       spawnTimer -= delta;
