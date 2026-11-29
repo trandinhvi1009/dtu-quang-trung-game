@@ -1872,8 +1872,10 @@ function alignBike(student) {
   if (student.state !== "needsParking") return;
   student.state = "parked";
   student.waitTime = 0;
-  // Parking bays open toward +Z, so point the bike's front inward toward -Z.
-  student.bike.rotation.y = -student.root.rotation.y;
+  // The U-shaped bays run along Z and open toward +Z; reset both rotations so
+  // the bike stays parallel to the bay sides and its front points inward.
+  student.root.rotation.y = 0;
+  student.bike.rotation.y = 0;
   const spot = nextParkingPosition(student);
   student.root.position.set(spot.x, 0, spot.z);
   student.visual.setMotion("idle");
