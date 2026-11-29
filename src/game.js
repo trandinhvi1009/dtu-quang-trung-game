@@ -2517,8 +2517,8 @@ function createSeatedGuardVisual() {
       rightUpLeg.rotation.x = -Math.PI / 2;
       leftLeg.rotation.x = Math.PI / 2;
       rightLeg.rotation.x = Math.PI / 2;
-      leftUpperArm.rotation.x = -0.42;
-      rightUpperArm.rotation.x = -0.42;
+      leftUpperArm.rotation.set(-0.42, 0, -0.24);
+      rightUpperArm.rotation.set(-0.42, 0, 0.24);
       leftForeArm.rotation.x = 0.72;
       rightForeArm.rotation.x = 0.72;
       visual.root.userData.seatedGear = visual.gear;
