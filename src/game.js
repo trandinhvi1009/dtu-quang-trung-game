@@ -1788,15 +1788,15 @@ function createArticulatedGuard() {
   return { group, torso, arms, legs };
 }
 
-function createGear(group, equipped, isGuard = true) {
+function createGear(group, equipped, isGuard = true, hatYOffset = 0) {
   const gear = new THREE.Group();
   if (isGuard) {
     const hatItem = shopItems.find((item) => item.id === equipped.hat);
     const hatColor = new THREE.Color(hatItem?.color || "#243a38");
     const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55, metalness: 0.12 });
-    makeBox(gear, 0.34, 0.055, 0.27, hatMat, [0, 1.9, 0], false);
-    makeBox(gear, 0.36, 0.035, 0.14, hatMat, [0, 1.86, -0.15], false);
-    makeBox(gear, 0.07, 0.045, 0.018, makeMaterial(0xe0bb70, 0.45, 0.42), [0, 1.9, -0.145], false);
+    makeBox(gear, 0.34, 0.055, 0.27, hatMat, [0, 1.9 + hatYOffset, 0], false);
+    makeBox(gear, 0.36, 0.035, 0.14, hatMat, [0, 1.86 + hatYOffset, -0.15], false);
+    makeBox(gear, 0.07, 0.045, 0.018, makeMaterial(0xe0bb70, 0.45, 0.42), [0, 1.9 + hatYOffset, -0.145], false);
 
     const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
     const jacketColor = new THREE.Color(jacketItem?.color || "#2868a2");
@@ -1831,10 +1831,14 @@ function createGear(group, equipped, isGuard = true) {
 
 function createCharacterVisual(modelKey, isGuard = false) {
   const root = new THREE.Group();
-  const articulatedGuard = isGuard ? createArticulatedGuard() : null;
-  const template = articulatedGuard ? null : characterTemplates[modelKey];
-  const model = articulatedGuard?.group || (template ? SkeletonUtils.clone(template.scene) : createFallbackHuman(isGuard));
+  const template = characterTemplates[modelKey];
+  const articulatedGuard = isGuard && !template ? createArticulatedGuard() : null;
+  const model = template ? SkeletonUtils.clone(template.scene) : articulatedGuard?.group || createFallbackHuman(isGuard);
   model.traverse((object) => {
+    if (isGuard && template && object.isMesh
+      && ["SecurityCap", "AviatorSunglasses", "DutyBelt", "BeltBuckle"].includes(object.name)) {
+      object.visible = false;
+    }
     if (object.isMesh) {
       object.castShadow = true;
       object.receiveShadow = true;
@@ -1866,11 +1870,10 @@ function createCharacterVisual(modelKey, isGuard = false) {
     const initial = actions.idle || actions.walk;
     initial?.play();
   }
-  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard);
-  if (articulatedGuard) {
-    gear.rotation.y = Math.PI;
-    root.scale.set(1.12, 1.05, 1.12);
-  }
+  const gearHatYOffset = isGuard && template ? -0.15 : 0;
+  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard, gearHatYOffset);
+  if (isGuard) gear.rotation.y = Math.PI;
+  if (articulatedGuard) root.scale.set(1.12, 1.05, 1.12);
   let motion = "idle";
   let motionTime = 0;
   const modelRestY = model.position.y;
@@ -1880,6 +1883,7 @@ function createCharacterVisual(modelKey, isGuard = false) {
     mixer,
     actions,
     gear,
+    gearHatYOffset,
     activeAction: actions.idle || null,
     setMotion(nextMotion) {
       if (mixer) {
@@ -1931,7 +1935,7 @@ function applyPlayerGear() {
   if (!playerGear) return;
   playerGear.parent?.remove(playerGear);
   disposeObjectResources(playerGear);
-  playerGear = createGear(playerVisual.root, save.equipped, true);
+  playerGear = createGear(playerVisual.root, save.equipped, true, playerVisual.gearHatYOffset);
   if (seatedVisual) {
     seatedGear?.parent?.remove(seatedGear);
     if (seatedGear) disposeObjectResources(seatedGear);
@@ -2834,6 +2838,7 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
+    ["character", "guard", "./assets/models/SecurityGuard_GameReady.glb"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
     ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
