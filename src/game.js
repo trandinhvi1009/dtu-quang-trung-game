@@ -2029,10 +2029,9 @@ function alignBike(student) {
   if (student.state !== "needsParking") return;
   student.state = "parked";
   student.waitTime = 0;
-  // The U-shaped bays run along Z and open toward +Z; reset both rotations so
-  // the bike stays parallel to the bay sides and its front points inward.
+  // Keep the bike parallel to the bay sides and turn its nose into the bay.
   student.root.rotation.y = 0;
-  student.bike.rotation.y = 0;
+  student.bike.rotation.y = Math.PI;
   const spot = nextParkingPosition(student);
   student.root.position.set(spot.x, 0, spot.z);
   student.visual.setMotion("idle");
