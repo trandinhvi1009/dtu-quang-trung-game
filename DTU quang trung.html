@@ -44,9 +44,35 @@
               <h1>Giữ nhịp<br><em>khuôn viên.</em></h1>
               <p class="start-description">Bắt đầu ca trực tại Đại học Duy Tân. Kiểm tra thẻ, sắp xếp xe và điều phối sinh viên tan học để xây dựng danh tiếng của bạn.</p>
             </div>
-            <button id="start-button" class="button button-primary start-button" disabled>
-              <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
-            </button>
+            <form id="profile-setup" class="profile-setup">
+              <div class="profile-setup-heading">
+                <div><span class="eyebrow">HỒ SƠ NHÂN VẬT</span><strong>Thiết lập trước khi vào ca</strong></div>
+                <span class="profile-step-count">01 → 03</span>
+              </div>
+              <div class="profile-setup-fields">
+                <label class="profile-setup-field">
+                  <span><b>01</b> Giới tính</span>
+                  <select id="setup-gender" required>
+                    <option value="">Chọn giới tính</option>
+                    <option value="nam">Nam</option>
+                    <option value="nu">Nữ</option>
+                    <option value="khac">Khác / Không muốn nêu</option>
+                  </select>
+                </label>
+                <label class="profile-setup-field">
+                  <span><b>02</b> Ngày tháng năm sinh</span>
+                  <input id="setup-birthdate" type="date" required disabled>
+                </label>
+                <label class="profile-setup-field">
+                  <span><b>03</b> Tên nhân vật</span>
+                  <input id="setup-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Tên sẽ hiện trên giao diện" required disabled>
+                </label>
+              </div>
+              <p id="profile-setup-hint" class="profile-setup-hint">Chọn giới tính để mở bước tiếp theo.</p>
+              <button id="start-button" type="submit" class="button button-primary start-button" disabled>
+                <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
+              </button>
+            </form>
             <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D và nhân vật…</p>
           </div>
 
@@ -76,8 +102,8 @@
 
       <header id="hud" class="hud" aria-label="Thông tin ca trực">
         <div class="hud-brand">
-          <div class="brand-mark brand-mark-small">DT</div>
-          <div><strong>CA TRỰC</strong><small>QUANG TRUNG</small></div>
+          <div id="hud-avatar" class="brand-mark brand-mark-small hud-avatar" aria-label="Ảnh đại diện nhân vật">DT</div>
+          <div><strong id="hud-player-name">NHÂN VẬT</strong><small>QUANG TRUNG</small></div>
         </div>
         <div class="hud-progress">
           <div class="level-badge"><span>LV</span><strong id="level-value">01</strong></div>

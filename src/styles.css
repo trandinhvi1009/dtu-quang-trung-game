@@ -70,6 +70,18 @@ button { font: inherit; }
 .start-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .button-arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(23,32,25,.1); font-size: 17px; transition: transform .2s ease, background .2s ease; }
 .start-button:hover:not(:disabled) .button-arrow { transform: translate(2px,-2px); background: rgba(23,32,25,.17); }
+.profile-setup { display: grid; gap: 12px; padding: 16px; border: 1px solid rgba(220,241,233,.17); border-radius: 14px; background: rgba(17,29,31,.72); box-shadow: inset 0 1px rgba(255,255,255,.04); backdrop-filter: blur(12px); }
+.profile-setup-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.profile-setup-heading strong { display: block; margin-top: 5px; font-size: 12px; }
+.profile-step-count { color: var(--dim); font: 8px "DM Mono", monospace; white-space: nowrap; }
+.profile-setup-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.profile-setup-field, .profile-form-field { display: grid; min-width: 0; gap: 6px; color: rgba(234,240,237,.78); font-size: 9px; }
+.profile-setup-field > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.profile-setup-field b { color: var(--accent); font: 8px "DM Mono", monospace; }
+.profile-setup-field input, .profile-setup-field select, .profile-form-field input, .profile-form-field select { width: 100%; min-width: 0; height: 38px; padding: 0 9px; border: 1px solid rgba(220,241,233,.16); border-radius: 6px; background: rgba(5,12,14,.62); color: var(--ink); font: 9px "Be Vietnam Pro", sans-serif; color-scheme: dark; }
+.profile-setup-field input:focus, .profile-setup-field select:focus, .profile-form-field input:focus, .profile-form-field select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+.profile-setup-field input:disabled { opacity: .43; cursor: not-allowed; }
+.profile-setup-hint { min-height: 15px; margin: -4px 0 0; color: var(--muted); font-size: 8px; line-height: 1.5; }
 .load-status { min-height: 18px; margin: 11px 0 0; color: var(--muted); font-size: 10px; }
 .start-bottom { width: 100%; max-width: 1440px; margin: 0 auto; padding-top: 15px; border-top: 1px solid rgba(220,241,233,.1); }
 .start-footnote { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin: 0; color: rgba(234, 240, 237, .58); font: 8px "DM Mono", monospace; letter-spacing: .25px; }
@@ -92,10 +104,13 @@ button { font: inherit; }
 
 .hud { position: absolute; z-index: 4; top: 0; left: 0; width: 100%; height: 78px; display: flex; align-items: center; gap: 28px; padding: 0 26px; background: linear-gradient(180deg, rgba(9, 17, 19, .91), rgba(9, 17, 19, .64)); border-bottom: 1px solid rgba(255,255,255,.1); opacity: 0; transform: translateY(-10px); pointer-events: none; transition: .35s ease; }
 .hud.is-visible { opacity: 1; transform: none; pointer-events: auto; }
-.hud-brand { min-width: 152px; display: flex; align-items: center; gap: 10px; }
+.hud-brand { min-width: 152px; max-width: 205px; display: flex; align-items: center; gap: 10px; }
 .brand-mark-small { width: 32px; height: 32px; font-size: 12px; }
+.hud-avatar { flex: 0 0 auto; overflow: hidden; border-radius: 50%; }
+.hud-avatar img, .profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .hud-brand strong, .hud-brand small { display: block; }
-.hud-brand strong { font-size: 10px; letter-spacing: 1px; }
+.hud-brand > div:last-child { min-width: 0; }
+.hud-brand strong { overflow: hidden; max-width: 155px; font-size: 10px; letter-spacing: .6px; text-overflow: ellipsis; white-space: nowrap; }
 .hud-brand small { margin-top: 3px; color: var(--muted); font: 8px "DM Mono", monospace; letter-spacing: 1px; }
 .hud-progress { display: flex; align-items: center; gap: 11px; width: min(280px, 25vw); }
 .level-badge { width: 38px; height: 38px; flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 1px solid rgba(200,239,117,.42); background: rgba(200,239,117,.08); }
@@ -216,6 +231,22 @@ button { font: inherit; }
 .settings-card-danger .settings-icon { border-color: rgba(237,130,112,.3); background: rgba(237,130,112,.1); color: #ed8270; }
 .settings-copy strong { display: block; font-size: 10px; }
 .settings-copy p { margin: 5px 0 0; color: var(--muted); font-size: 9px; line-height: 1.65; }
+.profile-setting { margin-bottom: 12px; padding: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.025); }
+.profile-setting-heading { display: flex; align-items: center; gap: 12px; }
+.profile-avatar { display: grid; flex: 0 0 auto; place-items: center; overflow: hidden; border: 1px solid rgba(200,239,117,.34); border-radius: 50%; background: rgba(200,239,117,.1); color: var(--accent); font-weight: 700; }
+.profile-avatar-large { width: 58px; height: 58px; font-size: 16px; }
+.profile-setting-identity { min-width: 0; }
+.profile-setting-identity .section-label { margin: 0 0 5px; }
+.profile-setting-identity strong, .profile-setting-identity small { display: block; }
+.profile-setting-identity strong { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.profile-setting-identity small { margin-top: 4px; color: var(--muted); font-size: 8px; }
+.profile-avatar-upload { display: grid; gap: 6px; margin: 13px 0; color: var(--muted); font: 8px "DM Mono", monospace; letter-spacing: .45px; }
+.profile-avatar-upload input { width: 100%; color: var(--muted); font: 8px "Be Vietnam Pro", sans-serif; }
+.profile-avatar-upload input::file-selector-button { margin-right: 9px; padding: 7px 9px; border: 1px solid rgba(200,239,117,.26); background: rgba(200,239,117,.08); color: var(--accent); font: 8px "DM Mono", monospace; cursor: pointer; }
+.profile-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.profile-form-field:first-child { grid-column: 1 / -1; }
+.profile-save-button { width: 100%; margin-top: 12px; padding: 10px; border: 1px solid rgba(200,239,117,.32); background: rgba(200,239,117,.1); color: var(--accent); font: 8px "DM Mono", monospace; letter-spacing: .6px; }
+.profile-save-button:hover { background: rgba(200,239,117,.18); }
 .audio-setting { align-items: center; }
 .audio-setting .settings-copy { flex: 1; }
 .audio-toggle { flex: 0 0 auto; padding: 8px 10px; border: 1px solid rgba(200,239,117,.28); background: rgba(200,239,117,.08); color: var(--accent); font: 8px "DM Mono", monospace; cursor: pointer; }
@@ -296,8 +327,10 @@ button { font: inherit; }
   .start-briefing { padding: 20px; }
   .start-bottom { align-items: flex-start; flex-direction: column; gap: 10px; }
   .hud { height: 67px; gap: 12px; padding: 0 14px; }
-  .hud-brand { min-width: auto; }
-  .hud-brand > div:last-child { display: none; }
+  .hud-brand { min-width: 0; max-width: 130px; gap: 7px; }
+  .hud-brand > div:last-child { display: block; }
+  .hud-brand strong { max-width: 87px; font-size: 8px; }
+  .hud-brand small { display: none; }
   .hud-progress { width: min(230px, 30vw); }
   .hud-wallet { min-width: 75px; }
   .hud-wallet small { display: none; }
@@ -337,6 +370,10 @@ button { font: inherit; }
   .detail-icon { width: 25px; height: 25px; }
   .briefing-footer { margin-top: 4px; padding-top: 10px; }
   .start-button { height: 48px; font-size: 10px; }
+  .profile-setup { gap: 10px; padding: 12px; }
+  .profile-setup-fields { grid-template-columns: 1fr; gap: 8px; }
+  .profile-setup-field input, .profile-setup-field select { height: 36px; }
+  .profile-setup-heading strong { font-size: 10px; }
   .load-status { margin-top: 7px; font-size: 9px; }
   .start-bottom { gap: 9px; padding-top: 10px; }
   .start-footnote { gap: 6px; font-size: 7px; line-height: 1.7; }
@@ -344,6 +381,8 @@ button { font: inherit; }
   .start-location { flex-wrap: wrap; gap: 7px; font-size: 6px; white-space: normal; }
   .hud { padding: 0 8px; gap: 8px; }
   .brand-mark-small { width: 28px; height: 28px; }
+  .hud-brand { max-width: 78px; gap: 5px; }
+  .hud-brand strong { max-width: 43px; font-size: 6px; letter-spacing: 0; }
   .hud-progress { width: min(170px, 36vw); gap: 6px; }
   .level-badge { width: 31px; height: 31px; }
   .xp-label { font-size: 6px; }

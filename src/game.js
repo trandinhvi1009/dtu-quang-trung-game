@@ -51,6 +51,9 @@ const ranks = [
 ];
 
 const MAX_EMPLOYEES = 8;
+const PROFILE_GENDERS = ["nam", "nu", "khac"];
+const PROFILE_GENDER_LABELS = { nam: "Nam", nu: "Nữ", khac: "Khác / Không muốn nêu" };
+const MAX_PROFILE_AVATAR_DATA_LENGTH = 1_000_000;
 
 const shopItems = [
   { id: "hat-security", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ trực ban tiêu chuẩn", detail: "Trang bị ban đầu", price: 0, color: "#243a38" },
@@ -83,6 +86,7 @@ const defaultSave = {
   owned: ["hat-security", "jacket-uniform", "pants-uniform", "shoes-black"],
   equipped: { hat: "hat-security", jacket: "jacket-uniform", pants: "pants-uniform", shoes: "shoes-black", accessory: "" },
   employees: 0,
+  profile: { name: "", gender: "", birthDate: "", avatar: "" },
 };
 
 const KEY_BINDING_SECTIONS = [
@@ -426,6 +430,7 @@ function readSave() {
       owned,
       equipped,
       employees: Math.min(MAX_EMPLOYEES, toSaveInteger(loaded.employees)),
+      profile: normalizeProfile(loaded.profile),
     };
   } catch (error) {
     console.warn("Không thể đọc tiến trình đã lưu; bắt đầu với ca trực mới.", error);
@@ -445,6 +450,7 @@ let seatedVisual;
 let seatedGear;
 let pointerLocked = false;
 let running = false;
+let assetsReady = false;
 let currentPanel = "";
 let pendingKeyBinding = "";
 let sitting = false;
@@ -483,13 +489,15 @@ const studentModels = ["casualMale", "casualFemale", "casual2Male"];
 const bikeColors = [0x314d5b, 0x8e573d, 0x526448, 0x9a3f35, 0x56545a, 0x777e70];
 
 function saveProgress() {
-  if (!storageAvailable) return;
+  if (!storageAvailable) return false;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    return true;
   } catch (error) {
     storageAvailable = false;
     console.warn("Không thể lưu tiến trình vào bộ nhớ trình duyệt.", error);
     showToast("Không lưu được tiến trình trong trình duyệt này.", "warn");
+    return false;
   }
 }
 
@@ -505,6 +513,124 @@ function showToast(message, kind = "") {
 
 function moneyText(value) {
   return new Intl.NumberFormat("vi-VN").format(Math.max(0, Math.floor(value)));
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function localDateInputValue(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function isValidBirthDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00`);
+  const [year, month, day] = value.split("-").map(Number);
+  return !Number.isNaN(date.getTime())
+    && date.getFullYear() === year
+    && date.getMonth() + 1 === month
+    && date.getDate() === day
+    && date <= new Date();
+}
+
+function normalizeProfile(profile) {
+  const candidate = profile && typeof profile === "object" && !Array.isArray(profile) ? profile : {};
+  const name = typeof candidate.name === "string" ? candidate.name.trim().slice(0, 24) : "";
+  const gender = PROFILE_GENDERS.includes(candidate.gender) ? candidate.gender : "";
+  const birthDate = isValidBirthDate(candidate.birthDate) ? candidate.birthDate : "";
+  const avatar = typeof candidate.avatar === "string"
+    && candidate.avatar.length <= MAX_PROFILE_AVATAR_DATA_LENGTH
+    && /^data:image\/jpeg;base64,[a-z\d+/]+=*$/i.test(candidate.avatar)
+    ? candidate.avatar
+    : "";
+  return { name, gender, birthDate, avatar };
+}
+
+function profileInitials(name = save.profile.name) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "DT";
+  return `${parts[0][0]}${parts.length > 1 ? parts[parts.length - 1][0] : ""}`.toUpperCase();
+}
+
+function updateAvatarElement(element) {
+  if (!element) return;
+  element.replaceChildren();
+  if (save.profile.avatar) {
+    const image = document.createElement("img");
+    image.src = save.profile.avatar;
+    image.alt = "";
+    element.append(image);
+  } else {
+    element.textContent = profileInitials();
+  }
+}
+
+function updateProfileIdentity() {
+  const name = save.profile.name || "NHÂN VẬT";
+  $("#hud-player-name").textContent = name;
+  updateAvatarElement($("#hud-avatar"));
+  updateAvatarElement($("#profile-avatar-preview"));
+  const summaryName = $("#profile-summary-name");
+  if (summaryName) summaryName.textContent = save.profile.name || "Chưa đặt tên";
+}
+
+function configureProfileSetup() {
+  $("#setup-gender").value = save.profile.gender;
+  $("#setup-birthdate").value = save.profile.birthDate;
+  $("#setup-birthdate").max = localDateInputValue();
+  $("#setup-name").value = save.profile.name;
+  updateProfileSetupState();
+}
+
+function updateProfileSetupState() {
+  const gender = $("#setup-gender");
+  const birthDate = $("#setup-birthdate");
+  const name = $("#setup-name");
+  const genderValid = PROFILE_GENDERS.includes(gender.value);
+  birthDate.disabled = !genderValid;
+  if (!genderValid) birthDate.value = "";
+  const birthDateValid = genderValid && isValidBirthDate(birthDate.value);
+  name.disabled = !birthDateValid;
+  if (!birthDateValid) name.value = "";
+  const nameValid = name.value.trim().length >= 2;
+  const complete = genderValid && birthDateValid && nameValid;
+  startButton.disabled = !assetsReady || !complete;
+  $(".button-label").textContent = !assetsReady
+    ? "ĐANG TẢI KHUÔN VIÊN"
+    : complete ? "BẮT ĐẦU CA TRỰC" : "HOÀN TẤT HỒ SƠ";
+  $("#profile-setup-hint").textContent = !genderValid
+    ? "Chọn giới tính để mở bước tiếp theo."
+    : !birthDateValid ? "Chọn ngày sinh hợp lệ để tiếp tục."
+      : !nameValid ? "Nhập tên nhân vật (ít nhất 2 ký tự) để bắt đầu."
+        : "Thông tin được lưu trên thiết bị này và có thể sửa trong Cài đặt → Hồ sơ.";
+}
+
+function startGame(event) {
+  event.preventDefault();
+  updateProfileSetupState();
+  if (!assetsReady || startButton.disabled) return;
+  save.profile = normalizeProfile({
+    name: $("#setup-name").value,
+    gender: $("#setup-gender").value,
+    birthDate: $("#setup-birthdate").value,
+    avatar: save.profile.avatar,
+  });
+  saveProgress();
+  updateProfileIdentity();
+  running = true;
+  syncBackgroundMusic();
+  startScreen.classList.add("is-hidden");
+  showGameHud();
+  spawnStudent();
+  renderer.domElement.focus();
+  renderer.domElement.requestPointerLock?.();
 }
 
 function xpForNextLevel(level = save.level) {
@@ -536,6 +662,7 @@ function updateHud() {
   $("#money-value").textContent = moneyText(save.money);
   $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
   $("#rank-label").textContent = ranks[Math.min(save.level - 1, ranks.length - 1)];
+  updateProfileIdentity();
   const threshold = xpForNextLevel();
   $("#xp-label").textContent = `${save.xp} / ${threshold} XP`;
   $("#xp-fill").style.width = `${Math.min(100, (save.xp / threshold) * 100)}%`;
@@ -662,13 +789,54 @@ function renderKeyBindingSection(section) {
   </section>`;
 }
 
+function renderProfileSettings() {
+  const { name, gender, birthDate, avatar } = save.profile;
+  const avatarMarkup = avatar
+    ? `<img src="${escapeHTML(avatar)}" alt="">`
+    : `<span>${escapeHTML(profileInitials(name))}</span>`;
+  const genderOptions = PROFILE_GENDERS.map((value) => (
+    `<option value="${value}"${gender === value ? " selected" : ""}>${PROFILE_GENDER_LABELS[value]}</option>`
+  )).join("");
+  return `<section class="profile-setting" aria-labelledby="profile-summary-name">
+    <div class="profile-setting-heading">
+      <div id="profile-avatar-preview" class="profile-avatar profile-avatar-large" aria-label="Ảnh đại diện">${avatarMarkup}</div>
+      <div class="profile-setting-identity">
+        <p class="section-label">HỒ SƠ NHÂN VẬT</p>
+        <strong id="profile-summary-name">${escapeHTML(name || "Chưa đặt tên")}</strong>
+        <small>Thông tin được lưu trên thiết bị này.</small>
+      </div>
+    </div>
+    <label class="profile-avatar-upload">
+      <span>ẢNH ĐẠI DIỆN</span>
+      <input type="file" accept="image/png,image/jpeg,image/webp" data-profile-avatar aria-label="Chọn ảnh đại diện">
+    </label>
+    <div class="profile-form-grid">
+      <label class="profile-form-field">
+        <span>Tên nhân vật</span>
+        <input id="profile-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" value="${escapeHTML(name)}" required>
+      </label>
+      <label class="profile-form-field">
+        <span>Giới tính</span>
+        <select id="profile-gender" required>
+          <option value="">Chọn giới tính</option>${genderOptions}
+        </select>
+      </label>
+      <label class="profile-form-field">
+        <span>Ngày tháng năm sinh</span>
+        <input id="profile-birthdate" type="date" value="${escapeHTML(birthDate)}" max="${localDateInputValue()}" required>
+      </label>
+    </div>
+    <button class="button profile-save-button" type="button" data-action="save-profile">LƯU HỒ SƠ</button>
+  </section>`;
+}
+
 function renderSettings(confirmingReset = false) {
   const content = $("#panel-content");
   if (confirmingReset) {
     content.innerHTML = `<article class="settings-card settings-card-danger">
       <div class="settings-icon">!</div>
       <div class="settings-copy"><strong>Xác nhận chơi lại từ đầu?</strong>
-        <p>Cấp độ, XP, tiền, nhiệm vụ, trang phục đã mua và nhân viên bảo vệ sẽ được đặt lại. Thao tác này không thể hoàn tác.</p></div>
+        <p>Hồ sơ nhân vật, cấp độ, XP, tiền, nhiệm vụ, trang phục đã mua và nhân viên bảo vệ sẽ được đặt lại. Thao tác này không thể hoàn tác.</p></div>
     </article>
     <div class="settings-actions">
       <button class="button button-danger" data-action="confirm-reset-progress">XÁC NHẬN ĐẶT LẠI</button>
@@ -677,7 +845,8 @@ function renderSettings(confirmingReset = false) {
     return;
   }
   const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
-  content.innerHTML = `<article class="settings-card audio-setting">
+  content.innerHTML = `${renderProfileSettings()}
+  <article class="settings-card audio-setting">
     <div class="settings-icon">♫</div>
     <div class="settings-copy"><strong>Nhạc nền</strong>
       <p>Bật hoặc tắt nhạc trong khi chơi. Lựa chọn được lưu tự động.</p></div>
@@ -708,7 +877,7 @@ function renderSettings(confirmingReset = false) {
   </section>
   <article class="settings-card settings-card-danger">
     <div class="settings-copy"><strong>Chơi lại từ đầu</strong>
-      <p>Đặt lại cấp độ, kinh nghiệm, tiền, nhiệm vụ, nhân viên và vật phẩm về trạng thái ban đầu.</p></div>
+      <p>Đặt lại hồ sơ nhân vật, cấp độ, kinh nghiệm, tiền, nhiệm vụ, nhân viên và vật phẩm về trạng thái ban đầu.</p></div>
     <button class="button button-danger" data-action="reset-progress">ĐẶT LẠI TIẾN TRÌNH</button>
   </article>
   `;
@@ -1051,16 +1220,11 @@ function buildCampusNameWall() {
   const stone = makeMaterial(0xc8bc9e, 0.9);
   makeBox(scene, 18, 4.4, 1, stone, [-26, 2.2, -21], true, true);
   const nameTexture = makeCampusNameTexture();
-  const nameMaterial = new THREE.MeshStandardMaterial({ map: nameTexture, roughness: 0.82, side: THREE.DoubleSide });
-  for (const face of [
-    { z: -21.53, rotation: Math.PI },
-    { z: -20.47, rotation: 0 },
-  ]) {
-    const name = new THREE.Mesh(new THREE.PlaneGeometry(14.7, 2.94), nameMaterial);
-    name.position.set(-25.4, 2.2, face.z);
-    name.rotation.y = face.rotation;
-    scene.add(name);
-  }
+  const nameMaterial = new THREE.MeshStandardMaterial({ map: nameTexture, roughness: 0.82 });
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(14.7, 2.94), nameMaterial);
+  name.position.set(-25.4, 2.2, -21.53);
+  name.rotation.y = Math.PI;
+  scene.add(name);
 }
 
 function addCampusNamePlaque(parent, stoneMaterial) {
@@ -1081,9 +1245,6 @@ function addSign(parent, text, subtitle, width, position, background) {
   sign.position.set(position[0], position[1], position[2]);
   sign.rotation.y = Math.PI;
   parent.add(sign);
-  const reverseSign = new THREE.Mesh(geometry, material);
-  reverseSign.position.set(position[0], position[1], position[2] + 0.018);
-  parent.add(reverseSign);
   return sign;
 }
 
@@ -1189,15 +1350,10 @@ function buildFrontGate() {
     map: makeCampusNameTexture(),
     roughness: 0.82,
   });
-  for (const face of [
-    { z: WORLD.entryGateZ - 0.82, rotation: Math.PI },
-    { z: WORLD.entryGateZ + 0.82, rotation: 0 },
-  ]) {
-    const name = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.6), gateNameMaterial);
-    name.position.set(0, 6.6, face.z);
-    name.rotation.y = face.rotation;
-    scene.add(name);
-  }
+  const gateName = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.6), gateNameMaterial);
+  gateName.position.set(0, 6.6, WORLD.entryGateZ - 0.82);
+  gateName.rotation.y = Math.PI;
+  scene.add(gateName);
 
   addSign(scene, "CỔNG VÀO", "SINH VIÊN · CHECK IN", 4.8, [WORLD.entryLaneX, 4.3, WORLD.entryGateZ - 0.74], "#173a36");
   addSign(scene, "CỔNG RA", "TAN HỌC · CHECK OUT", 4.8, [WORLD.exitLaneX, 4.3, WORLD.entryGateZ - 0.74], "#443a30");
@@ -2070,6 +2226,54 @@ function hireEmployee() {
   showToast("Đã tuyển bảo vệ. Nhân viên sẽ hỗ trợ kiểm tra thẻ ở làn vào.");
 }
 
+function saveProfileSettings() {
+  const name = $("#profile-name").value.trim();
+  const gender = $("#profile-gender").value;
+  const birthDate = $("#profile-birthdate").value;
+  if (name.length < 2 || !PROFILE_GENDERS.includes(gender) || !isValidBirthDate(birthDate)) {
+    showToast("Hãy nhập tên, giới tính và ngày sinh hợp lệ.", "warn");
+    return;
+  }
+  save.profile = normalizeProfile({ ...save.profile, name, gender, birthDate });
+  updateProfileIdentity();
+  if (saveProgress()) showToast("Đã lưu hồ sơ nhân vật.");
+}
+
+async function updateProfileAvatar(file) {
+  if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    showToast("Ảnh đại diện cần là JPG, PNG hoặc WebP.", "warn");
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("Ảnh đại diện phải nhỏ hơn 5 MB.", "warn");
+    return;
+  }
+
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Không tạo được vùng xử lý ảnh.");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const avatar = canvas.toDataURL("image/jpeg", 0.82);
+    const profile = normalizeProfile({ ...save.profile, avatar });
+    if (!profile.avatar) throw new Error("Ảnh sau khi nén không hợp lệ.");
+    save.profile = profile;
+    updateProfileIdentity();
+    if (saveProgress()) showToast("Đã cập nhật ảnh đại diện.");
+  } catch (error) {
+    console.error("Không thể cập nhật ảnh đại diện.", error);
+    showToast("Không xử lý được ảnh này. Hãy thử chọn ảnh JPG, PNG hoặc WebP khác.", "warn");
+  } finally {
+    bitmap?.close();
+  }
+}
+
 function handlePanelAction(event) {
   const button = event.target.closest("[data-item-action], [data-action]");
   if (!button) return;
@@ -2087,6 +2291,7 @@ function handlePanelAction(event) {
   else if (button.dataset.action === "reset-progress") renderSettings(true);
   else if (button.dataset.action === "confirm-reset-progress") resetProgress();
   else if (button.dataset.action === "cancel-reset-progress") renderSettings();
+  else if (button.dataset.action === "save-profile") saveProfileSettings();
 }
 
 /* Vị trí soát vé trước cổng cho nhân viên bảo vệ */
@@ -2444,15 +2649,9 @@ function configureControls() {
   window.addEventListener("resize", resize);
   $("#camera-button").addEventListener("click", () => setCameraMode());
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
-  $("#start-button").addEventListener("click", () => {
-    running = true;
-    syncBackgroundMusic();
-    startScreen.classList.add("is-hidden");
-    showGameHud();
-    spawnStudent();
-    renderer.domElement.focus();
-    renderer.domElement.requestPointerLock?.();
-  });
+  $("#profile-setup").addEventListener("input", updateProfileSetupState);
+  $("#profile-setup").addEventListener("change", updateProfileSetupState);
+  $("#profile-setup").addEventListener("submit", startGame);
   $("#panel-backdrop").addEventListener("click", closePanel);
   $("#close-panel").addEventListener("click", closePanel);
   $("#panel-tabs").addEventListener("click", (event) => {
@@ -2469,8 +2668,10 @@ function configureControls() {
   $("#panel-content").addEventListener("change", (event) => {
     const slider = event.target.closest("[data-music-volume]");
     const gameSoundSlider = event.target.closest("[data-game-sound-volume]");
+    const avatarInput = event.target.closest("[data-profile-avatar]");
     if (slider) updateMusicVolume(slider.value, true);
     if (gameSoundSlider) updateGameSoundVolume(gameSoundSlider.value, true);
+    if (avatarInput) updateProfileAvatar(avatarInput.files?.[0]);
   });
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
   $("#call-students").addEventListener("click", startStudentDeparture);
@@ -2531,6 +2732,7 @@ async function loadCharacterAssets() {
 }
 
 async function initialize() {
+  configureProfileSetup();
   try {
     setupRenderer();
     buildCampus();
@@ -2547,8 +2749,8 @@ async function initialize() {
       playerGear = playerVisual.gear;
     }
     placeEmployees();
-    startButton.disabled = false;
-    $(".button-label").textContent = "BẮT ĐẦU CA TRỰC";
+    assetsReady = true;
+    updateProfileSetupState();
     animate();
   } catch (error) {
     console.error("Không thể khởi tạo game 3D.", error);
