@@ -34,7 +34,7 @@
               <div class="brand-name">DUY TÂN <span>QUANG TRUNG</span></div>
             </div>
           </div>
-          <div class="start-session-tag"><span class="live-dot"></span><span>CA SÁNG · QUANG TRUNG</span><strong>07:30</strong></div>
+          <div class="start-session-tag"><span class="live-dot"></span><span>CA TRỰC · QUANG TRUNG</span><strong id="start-clock">07:30</strong></div>
         </div>
 
         <div class="start-layout">
@@ -104,7 +104,7 @@
         <div class="shift-briefing-card">
           <div class="shift-briefing-topline">
             <span class="eyebrow">SỔ TAY NHẬN CA · QUANG TRUNG</span>
-            <span class="shift-briefing-time"><i></i> CA SÁNG · 07:30</span>
+            <span class="shift-briefing-time"><i></i> <span id="briefing-time">BUỔI SÁNG · 07:30</span></span>
           </div>
           <h2 id="shift-briefing-title">Nhiệm vụ hôm nay</h2>
           <p class="shift-briefing-welcome">Chào <strong id="briefing-player-name">bạn</strong>, bạn phụ trách an ninh cổng trường và nhà xe. Hoàn thành các việc trong ca để nhận kinh nghiệm, tiền thưởng và thăng cấp.</p>
@@ -117,6 +117,7 @@
                 <li><b>02</b><span><strong>Sắp xếp xe đúng ô</strong><small>Để sinh viên đưa xe vào nhà xe; khi xe chờ, đến gần và tương tác để căn xe vào vạch.</small></span></li>
                 <li><b>03</b><span><strong>Điều phối tan học</strong><small>Chọn “Bắt đầu tan học” trong thẻ nhiệm vụ. Sinh viên sẽ tự lấy xe; kiểm tra thẻ khi các bạn đến làn ra.</small></span></li>
                 <li><b>04</b><span><strong>Nhận thưởng và nâng cấp</strong><small>Hoàn thành mục tiêu để nhận XP, tiền; dùng tiền mua trang phục hoặc thuê đồng đội bảo vệ.</small></span></li>
+                <li><b>05</b><span><strong>Nghỉ qua đêm</strong><small>Sau 18:30, đến giường trong phòng trực và nhấn tương tác để ngủ đến 06:00 hôm sau.</small></span></li>
               </ol>
             </section>
 
@@ -127,7 +128,7 @@
                 <div><kbd>CHUỘT</kbd><span>Quan sát; nhấp vào cảnh để khóa chuột lại</span></div>
                 <div><kbd data-key-hint="sprint">SHIFT</kbd><span>Chạy nhanh</span></div>
                 <div><kbd data-key-hint="jump">SPACE</kbd><span>Nhảy</span></div>
-                <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, ngồi / đứng dậy</span></div>
+                <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, ngồi / ngủ ở giường</span></div>
                 <div><kbd data-key-hint="camera">V</kbd><span>Đổi góc nhìn thứ nhất / thứ ba</span></div>
                 <div><kbd data-key-hint="missions">J</kbd><span>Mở nhiệm vụ</span></div>
                 <div><kbd data-key-hint="shop">B</kbd><span>Mở cửa hàng</span></div>
@@ -167,10 +168,21 @@
       </header>
 
       <section id="shift-card" class="shift-card hud-card" aria-live="polite">
-        <div class="shift-card-top"><span class="live-dot"></span><span class="hud-card-title">CA ĐANG DIỄN RA</span><span id="shift-clock">07:30</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="ca đang diễn ra" aria-controls="shift-card-content" aria-expanded="true" aria-label="Thu gọn ca đang diễn ra">−</button></div>
+        <div class="shift-card-top"><span id="shift-sky-icon" class="shift-sky-icon" aria-hidden="true">☀</span><span class="hud-card-title">THỜI GIAN TRONG NGÀY</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="thời gian trong ngày" aria-controls="shift-card-content" aria-expanded="true" aria-label="Thu gọn thời gian trong ngày">−</button></div>
+        <div class="shift-time-display"><strong id="shift-clock">07:30</strong><span id="shift-day">NGÀY 1</span><span id="shift-period">BUỔI SÁNG</span></div>
+        <div class="shift-time-track" role="progressbar" aria-label="Tiến trình thời gian trong ngày" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="450"><span id="shift-time-fill"></span></div>
         <div id="shift-card-content">
           <p id="shift-objective">Đến gần cổng vào để bắt đầu kiểm tra thẻ sinh viên.</p>
           <div class="shift-next"><span class="shift-next-icon">↳</span><span id="shift-next-text">Nhiệm vụ kế tiếp: kiểm tra 3 thẻ sinh viên</span></div>
+        </div>
+      </section>
+
+      <section id="sleep-transition" class="sleep-transition" aria-live="polite" hidden>
+        <div class="sleep-transition-card">
+          <span class="sleep-moon" aria-hidden="true">☾</span>
+          <p class="eyebrow">PHÒNG TRỰC BAN · NGHỈ QUA ĐÊM</p>
+          <h2 id="sleep-transition-title">Đang nghỉ ngơi…</h2>
+          <p id="sleep-transition-detail">Hẹn gặp lại lúc 06:00.</p>
         </div>
       </section>
 

@@ -42,6 +42,22 @@ const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
 const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
 const MAX_JUMPABLE_OBSTACLE_SPAN = 5.5;
+const GAME_MINUTES_PER_DAY = 24 * 60;
+const GAME_MINUTES_PER_REAL_SECOND = 2;
+const MORNING_MINUTE = 6 * 60;
+const SLEEP_START_MINUTE = 18 * 60 + 30;
+const WORLD_TIME_KEYFRAMES = [
+  { minute: 0, sky: 0x101827, fog: 0x1b2533, skyLight: 0x7d8fb1, groundLight: 0x202530, ambient: 0.4, sun: 0, moon: 0.34, sunColor: 0x7188b0 },
+  { minute: 300, sky: 0x283248, fog: 0x33394b, skyLight: 0x8999b7, groundLight: 0x292a32, ambient: 0.48, sun: 0, moon: 0.3, sunColor: 0x8292b4 },
+  { minute: 360, sky: 0x9a706d, fog: 0x76696c, skyLight: 0xe7ad82, groundLight: 0x4d4647, ambient: 0.82, sun: 0.45, moon: 0.04, sunColor: 0xffb875 },
+  { minute: 450, sky: 0x9bbcc3, fog: 0x9bbcc3, skyLight: 0xdce9e5, groundLight: 0x4b5148, ambient: 1.35, sun: 1.9, moon: 0, sunColor: 0xffe6bf },
+  { minute: 660, sky: 0x8dbdce, fog: 0x9bbcc3, skyLight: 0xdce9e5, groundLight: 0x4b5148, ambient: 2.05, sun: 3.25, moon: 0, sunColor: 0xffedcf },
+  { minute: 930, sky: 0x9ebdc4, fog: 0xa2b9ba, skyLight: 0xdce8e7, groundLight: 0x4c514b, ambient: 1.72, sun: 2.7, moon: 0, sunColor: 0xffdcae },
+  { minute: 1080, sky: 0xd9906b, fog: 0xb47d70, skyLight: 0xe2a47e, groundLight: 0x524445, ambient: 1.05, sun: 1.0, moon: 0, sunColor: 0xffa05f },
+  { minute: 1110, sky: 0x9a6268, fog: 0x795e67, skyLight: 0xa99bb5, groundLight: 0x373542, ambient: 0.72, sun: 0.18, moon: 0.12, sunColor: 0xf58f6b },
+  { minute: 1200, sky: 0x252d43, fog: 0x31394a, skyLight: 0x8493b2, groundLight: 0x292c38, ambient: 0.44, sun: 0, moon: 0.34, sunColor: 0x8795b8 },
+  { minute: GAME_MINUTES_PER_DAY, sky: 0x101827, fog: 0x1b2533, skyLight: 0x7d8fb1, groundLight: 0x202530, ambient: 0.4, sun: 0, moon: 0.34, sunColor: 0x7188b0 },
+];
 
 const ranks = [
   "BẢO VỆ TẬP SỰ",
@@ -83,6 +99,8 @@ const defaultSave = {
   level: 1,
   xp: 0,
   money: 360,
+  gameDay: 1,
+  gameMinutes: 7 * 60 + 30,
   counts: { check: 0, park: 0, exit: 0, staff: 0 },
   completed: {},
   owned: ["hat-security", "jacket-uniform", "pants-uniform", "shoes-black"],
@@ -398,6 +416,12 @@ function readSave() {
     const toSaveInteger = (value, fallback = 0) => Number.isSafeInteger(value) ? Math.max(0, value) : fallback;
     const level = Math.max(1, toSaveInteger(loaded.level, defaultSave.level));
     const xp = Math.min(toSaveInteger(loaded.xp), xpForNextLevel(level) - 1);
+    const gameDay = Math.max(1, toSaveInteger(loaded.gameDay, defaultSave.gameDay));
+    const gameMinutes = Number.isSafeInteger(loaded.gameMinutes)
+      && loaded.gameMinutes >= 0
+      && loaded.gameMinutes < GAME_MINUTES_PER_DAY
+      ? loaded.gameMinutes
+      : defaultSave.gameMinutes;
     const loadedCounts = loaded.counts && typeof loaded.counts === "object" ? loaded.counts : {};
     const loadedCompleted = loaded.completed && typeof loaded.completed === "object" ? loaded.completed : {};
     const counts = Object.fromEntries(missions.map((mission) => [
@@ -427,6 +451,8 @@ function readSave() {
       level,
       xp,
       money: toSaveInteger(loaded.money, defaultSave.money),
+      gameDay,
+      gameMinutes,
       counts,
       completed,
       owned,
@@ -445,6 +471,14 @@ let storageAvailable = true;
 let renderer;
 let scene;
 let camera;
+let hemisphereLight;
+let sunLight;
+let moonLight;
+let sunOrb;
+let moonOrb;
+let starField;
+let officeRoof;
+let officeBackWall;
 let player;
 let playerVisual;
 let playerGear;
@@ -456,9 +490,13 @@ let assetsReady = false;
 let currentPanel = "";
 let pendingKeyBinding = "";
 let sitting = false;
+let sleeping = false;
 let activeBench = null;
 let toastTimer = 0;
 let shiftElapsed = 0;
+let gameMinuteAccumulator = 0;
+let sleepTimer = 0;
+let worldLightingTimer = 0;
 let spawnTimer = 2.2;
 let staffTimer = 0;
 let mapTimer = 0;
@@ -473,10 +511,12 @@ const capturedKeyCodes = new Set();
 const touchKeys = new Set();
 const students = [];
 const employees = [];
+const nightLights = [];
 const characterTemplates = {};
 const bikeTemplates = {};
 const desiredDirection = new THREE.Vector3();
 const benches = [];
+const sleepBeds = [];
 const blockingObjects = [];
 const playerColliders = [];
 const playerRadius = 0.38;
@@ -1268,26 +1308,78 @@ function addSign(parent, text, subtitle, width, position, background) {
   return sign;
 }
 
+function addNightLight(parent, color, intensity, distance, position) {
+  const light = new THREE.PointLight(color, 0, distance, 2);
+  light.position.set(position[0], position[1], position[2]);
+  light.userData.nightIntensity = intensity;
+  parent.add(light);
+  nightLights.push(light);
+  return light;
+}
+
 function buildCampus() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9bbcc3);
   scene.fog = new THREE.Fog(0x9bbcc3, 74, 185);
 
-  const hemisphere = new THREE.HemisphereLight(0xdce9e5, 0x4b5148, 2.05);
-  scene.add(hemisphere);
-  const sun = new THREE.DirectionalLight(0xffe6bf, 3.25);
-  sun.position.set(-34, 52, -21);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -58;
-  sun.shadow.camera.right = 58;
-  sun.shadow.camera.top = 70;
-  sun.shadow.camera.bottom = -58;
-  sun.shadow.bias = -0.00015;
-  sun.shadow.normalBias = 0.035;
-  scene.add(sun);
-  sun.target.position.set(0, 0, 8);
-  scene.add(sun.target);
+  hemisphereLight = new THREE.HemisphereLight(0xdce9e5, 0x4b5148, 2.05);
+  scene.add(hemisphereLight);
+  sunLight = new THREE.DirectionalLight(0xffe6bf, 3.25);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.left = -58;
+  sunLight.shadow.camera.right = 58;
+  sunLight.shadow.camera.top = 70;
+  sunLight.shadow.camera.bottom = -58;
+  sunLight.shadow.bias = -0.00015;
+  sunLight.shadow.normalBias = 0.035;
+  scene.add(sunLight, sunLight.target);
+  sunLight.target.position.set(0, 0, 8);
+
+  moonLight = new THREE.DirectionalLight(0xaabfe8, 0.34);
+  moonLight.position.set(65, 50, 0);
+  moonLight.target.position.set(0, 0, 8);
+  scene.add(moonLight, moonLight.target);
+
+  sunOrb = new THREE.Mesh(
+    new THREE.SphereGeometry(4.2, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffe7ac }),
+  );
+  scene.add(sunOrb);
+  moonOrb = new THREE.Group();
+  const moonDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(3.1, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xd8e5f7 }),
+  );
+  const moonShade = new THREE.Mesh(
+    new THREE.SphereGeometry(2.85, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0x29354a }),
+  );
+  moonShade.position.set(1.65, 0.55, 1.1);
+  moonOrb.add(moonDisc, moonShade);
+  scene.add(moonOrb);
+
+  const starPositions = new Float32Array(180 * 3);
+  for (let index = 0; index < starPositions.length; index += 3) {
+    const azimuth = Math.random() * Math.PI * 2;
+    const elevation = Math.acos(Math.random());
+    const radius = 135 + Math.random() * 25;
+    starPositions[index] = Math.sin(elevation) * Math.cos(azimuth) * radius;
+    starPositions[index + 1] = Math.cos(elevation) * radius;
+    starPositions[index + 2] = Math.sin(elevation) * Math.sin(azimuth) * radius;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+  starField = new THREE.Points(starGeometry, new THREE.PointsMaterial({
+    color: 0xe9efff,
+    size: 1.2,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    sizeAttenuation: false,
+  }));
+  starField.frustumCulled = false;
+  scene.add(starField);
 
   const groundMaterial = new THREE.MeshStandardMaterial({
     color: 0x81907a,
@@ -1322,10 +1414,12 @@ function buildCampus() {
   buildStonePerimeter();
   buildCampusNameWall();
   buildFrontGate();
+  buildGuardOffice();
   buildSchoolBuilding();
   buildParkingShelter();
   buildLandscaping();
   buildCampusDetails();
+  updateWorldLighting(save.gameMinutes);
 }
 
 function buildRoadMarkings() {
@@ -1392,28 +1486,113 @@ function buildFrontGate() {
     { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
   ]) {
     const kioskMaterial = makeMaterial(0x344442, 0.54, 0.24);
-    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, WORLD.entryGateZ + 1.05], true, true);
-    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, WORLD.entryGateZ + 1.05], true, true);
+    const kioskX = lane.x + (lane.x < 0 ? 2.55 : -2.55);
+    const kioskZ = WORLD.entryGateZ + 1.05;
+    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [kioskX, 0.52, kioskZ], true, true);
+    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [kioskX, 1.09, kioskZ], true, true);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshStandardMaterial({ color: lane.color, emissive: lane.color, emissiveIntensity: 0.6 }));
-    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, WORLD.entryGateZ + 1.05);
+    lamp.position.set(kioskX, 1.24, kioskZ);
     scene.add(lamp);
+    addNightLight(scene, 0xffd28a, 2.2, 12, [kioskX, 1.8, kioskZ]);
     makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, WORLD.entryGateZ - 1.0], false);
   }
+}
 
-  const booth = new THREE.Group();
-  scene.add(booth);
-  const boothWall = makeMaterial(0xe3dfd1);
-  const boothGlass = new THREE.MeshStandardMaterial({ color: 0x395b59, roughness: 0.28, metalness: 0.12 });
-  makeBox(booth, 3.5, 2.9, 3.1, boothWall, [0, 1.45, 0], true, true);
-  makeBox(booth, 3.85, 0.24, 3.45, makeMaterial(0x29443e), [0, 3.02, 0], true);
-  makeBox(booth, 3.68, 0.16, 3.28, gold, [0, 0.08, 0], false);
-  makeBox(booth, 1.1, 1.45, 0.08, boothGlass, [-1.12, 1.9, -1.57], false);
-  makeBox(booth, 0.08, 1.55, 0.08, makeMaterial(0xede8d5), [-1.12, 1.9, -1.63], false);
-  makeBox(booth, 1.15, 1.3, 0.08, boothGlass, [0.58, 2, -1.57], false);
-  makeBox(booth, 0.9, 1.5, 0.08, boothGlass, [1.73, 1.9, -0.15], false);
-  booth.position.set(-10.7, 0, -12.2);
-  booth.rotation.y = -Math.PI / 2;
-  addSign(booth, "TRỰC BAN", "AN NINH KHUÔN VIÊN", 2.8, [0, 2.56, -1.7], "#25403b");
+function buildGuardOffice() {
+  const office = new THREE.Group();
+  office.position.set(-10, 0, -12.2);
+  scene.add(office);
+
+  const wall = makeMaterial(0xd0c8b3, 0.9);
+  const stone = makeMaterial(0x887d68, 0.88);
+  const floor = makeMaterial(0x625e54, 0.92);
+  const wood = makeMaterial(0x604735, 0.82);
+  const trim = makeMaterial(0x34433d, 0.66, 0.18);
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0x8db8c0,
+    roughness: 0.18,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.27,
+    side: THREE.DoubleSide,
+  });
+  const officeWidth = 5.6;
+  const officeDepth = 5.4;
+  const halfWidth = officeWidth / 2;
+  const halfDepth = officeDepth / 2;
+
+  makeBox(office, officeWidth, 0.18, officeDepth, floor, [0, 0.02, 0], false);
+
+  const frontZ = -halfDepth;
+  makeBox(office, officeWidth, 0.84, 0.22, wall, [0, 0.42, frontZ], true, true);
+  makeBox(office, officeWidth, 0.42, 0.22, wall, [0, 2.8, frontZ], true, true);
+  for (const x of [-2.32, 2.32]) {
+    makeBox(office, 0.96, 1.55, 0.22, stone, [x, 1.62, frontZ], true, true);
+  }
+  makeBox(office, 3.68, 1.48, 0.035, glass, [0, 1.62, frontZ - 0.07], false);
+  makeBox(office, 3.88, 0.09, 0.12, trim, [0, 2.42, frontZ - 0.06], false);
+  makeBox(office, 3.88, 0.09, 0.12, trim, [0, 0.82, frontZ - 0.06], false);
+  makeBox(office, 0.09, 1.68, 0.12, trim, [-1.94, 1.62, frontZ - 0.06], false);
+  makeBox(office, 0.09, 1.68, 0.12, trim, [1.94, 1.62, frontZ - 0.06], false);
+  makeBox(office, 0.055, 1.5, 0.13, trim, [0, 1.62, frontZ - 0.08], false);
+
+  for (const x of [-halfWidth + 0.11, halfWidth - 0.11]) {
+    makeBox(office, 0.22, 3.02, officeDepth, wall, [x, 1.51, 0], true, true);
+  }
+
+  officeBackWall = new THREE.Group();
+  office.add(officeBackWall);
+  for (const x of [-1.67, 1.67]) {
+    makeBox(officeBackWall, 2.26, 3.02, 0.22, wall, [x, 1.51, halfDepth], true, true);
+  }
+  makeBox(officeBackWall, officeWidth, 0.38, 0.22, wall, [0, 2.82, halfDepth], true, true);
+  for (const x of [-0.76, 0.76]) {
+    makeBox(office, 0.12, 2.35, 0.16, trim, [x, 1.18, halfDepth - 0.04], false);
+  }
+  makeBox(office, 1.62, 0.12, 0.16, trim, [0, 2.35, halfDepth - 0.04], false);
+
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x39453f, roughness: 0.58, metalness: 0.2 });
+  officeRoof = makeBox(office, officeWidth + 0.3, 0.18, officeDepth + 0.3, roofMaterial, [0, 3.18, 0], false);
+  officeRoof.castShadow = false;
+  addSign(office, "PHÒNG TRỰC BAN", "AN NINH · QUANG TRUNG", 4.5, [0, 3.48, frontZ - 0.18], "#263c38");
+
+  makeBox(office, 1.9, 0.12, 0.78, wood, [-1.03, 0.83, -0.82], true, true);
+  makeBox(office, 1.68, 0.63, 0.56, wood, [-1.03, 0.43, -0.82], true, true);
+  const monitor = makeMaterial(0x263943, 0.42, 0.24);
+  makeBox(office, 0.84, 0.55, 0.07, monitor, [-1.03, 1.22, -1.05], false);
+  makeBox(office, 0.2, 0.08, 0.14, trim, [-1.03, 0.94, -0.93], false);
+  makeBox(office, 0.45, 0.035, 0.27, makeMaterial(0xd9d3be, 0.9), [-0.28, 0.91, -0.78], false);
+  const deskLamp = makeMaterial(0xd7b66e, 0.48, 0.25);
+  makeBox(office, 0.12, 0.42, 0.12, trim, [-1.72, 1.1, -0.9], false);
+  makeBox(office, 0.42, 0.08, 0.32, deskLamp, [-1.72, 1.36, -0.9], false);
+  addNightLight(office, 0xffd18c, 1.25, 8, [-1.72, 1.62, -0.9]);
+
+  const chairMaterial = makeMaterial(0x34443f, 0.74);
+  makeBox(office, 0.72, 0.12, 0.7, chairMaterial, [-1.03, 0.52, 0.28], false);
+  makeBox(office, 0.72, 0.68, 0.12, chairMaterial, [-1.03, 0.87, 0.62], false);
+  makeBox(office, 0.12, 0.46, 0.12, trim, [-1.29, 0.27, 0.28], false);
+  makeBox(office, 0.12, 0.46, 0.12, trim, [-0.77, 0.27, 0.28], false);
+  benches.push({
+    position: new THREE.Vector3(-11.03, 0, -11.92),
+    rotation: 0,
+    label: "Ghế bàn trực",
+    type: "PHÒNG TRỰC BAN · BÀN LÀM VIỆC",
+  });
+
+  const bedFrame = makeMaterial(0x70543a, 0.82);
+  const mattress = makeMaterial(0xd1c9b8, 0.96);
+  makeBox(office, 1.42, 0.3, 2.08, bedFrame, [1.42, 0.24, 0.48], true, true);
+  makeBox(office, 1.38, 0.22, 2.02, mattress, [1.42, 0.5, 0.48], false);
+  makeBox(office, 0.72, 0.16, 0.52, makeMaterial(0xe5dfcf, 0.98), [1.42, 0.69, -0.2], false);
+  makeBox(office, 1.5, 0.88, 0.12, bedFrame, [1.42, 0.52, -0.62], true, true);
+  makeBox(office, 0.52, 0.62, 0.52, wood, [2.28, 0.31, 1.25], true, true);
+  makeBox(office, 0.56, 0.08, 0.56, deskLamp, [2.28, 0.66, 1.25], false);
+  sleepBeds.push({
+    position: new THREE.Vector3(-9.65, 0, -11.35),
+    label: "Giường nghỉ trực ban",
+  });
+
+  addNightLight(office, 0xffc97d, 0.5, 6, [0, 2.7, 0]);
 }
 
 function buildSchoolBuilding() {
@@ -1577,7 +1756,12 @@ function buildLandscaping() {
     bench.position.set(x, 0, z);
     bench.rotation.y = Math.PI / 2;
     scene.add(bench);
-    benches.push({ position: new THREE.Vector3(x, 0, z), rotation: 0 });
+    benches.push({
+      position: new THREE.Vector3(x, 0, z),
+      rotation: 0,
+      label: "Ghế sân trường",
+      type: "GHẾ GỖ · KHU NGHỈ",
+    });
   }
 
   for (const [x, z] of [
@@ -1623,6 +1807,7 @@ function buildCampusDetails() {
     addPlayerCircleCollider(x, z, 0.14, 6.3);
     const head = makeBox(scene, 0.6, 0.13, 0.26, white, [x, 6.15, z], false);
     head.rotation.z = -0.1;
+    addNightLight(scene, 0xffdfae, 1.15, 15, [x, 5.9, z]);
   }
 }
 
@@ -2230,17 +2415,24 @@ function getNearbyTarget() {
   return nearest && nearestDistance < 3.9 ? { actor: nearest, distance: nearestDistance } : null;
 }
 
-function getNearbyBench() {
+function getNearbyRestSpot() {
   let nearest = null;
   let nearestDistance = Infinity;
-  for (const bench of benches) {
-    const distance = Math.hypot(bench.position.x - player.position.x, bench.position.z - player.position.z);
-    if (distance < nearestDistance) {
+  for (const spot of benches) {
+    const distance = Math.hypot(spot.position.x - player.position.x, spot.position.z - player.position.z);
+    if (distance < nearestDistance && distance < 2.4) {
       nearestDistance = distance;
-      nearest = bench;
+      nearest = { kind: "bench", spot };
     }
   }
-  return nearest && nearestDistance < 2.4 ? { bench: nearest, distance: nearestDistance } : null;
+  for (const spot of sleepBeds) {
+    const distance = Math.hypot(spot.position.x - player.position.x, spot.position.z - player.position.z);
+    if (distance < nearestDistance && distance < 2.7) {
+      nearestDistance = distance;
+      nearest = { kind: "bed", spot };
+    }
+  }
+  return nearest ? { ...nearest, distance: nearestDistance } : null;
 }
 
 function sitOnBench(bench) {
@@ -2254,7 +2446,7 @@ function sitOnBench(bench) {
   seatedVisual.position.copy(player.position);
   seatedVisual.rotation.y = seatedVisual.userData.facesPositiveZ ? Math.PI - bench.rotation : bench.rotation;
   cameraUpdate();
-  showToast(`Bạn đang ngồi nghỉ trên ghế gỗ. Nhấn ${getKeyBindingLabel("interact")} để đứng dậy.`);
+  showToast(`Bạn đang ngồi nghỉ. Nhấn ${getKeyBindingLabel("interact")} để đứng dậy.`);
 }
 
 function standFromBench() {
@@ -2288,17 +2480,29 @@ function updateInteractionUI() {
     card.classList.remove("is-visible");
     return;
   }
+  if (sleeping) {
+    prompt.classList.remove("is-visible");
+    card.classList.remove("is-visible");
+    return;
+  }
   const target = getNearbyTarget();
   if (!target) {
-    const nearbyBench = getNearbyBench();
-    if (nearbyBench) {
-      prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ngồi nghỉ trên ghế gỗ`;
+    const nearbyRestSpot = getNearbyRestSpot();
+    if (nearbyRestSpot) {
+      const isBed = nearbyRestSpot.kind === "bed";
+      const bedAllowed = save.gameMinutes >= SLEEP_START_MINUTE || save.gameMinutes < MORNING_MINUTE;
+      const action = isBed
+        ? bedAllowed ? "ngủ đến 06:00" : "nghỉ tại giường (mở lúc 18:30)"
+        : "ngồi nghỉ";
+      prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ${action}`;
       prompt.classList.add("is-visible");
-      $("#target-avatar").textContent = "GH";
-      $("#target-type").textContent = "GHẾ GỖ · KHU NGHỈ";
-      $("#target-name").textContent = "Ghế sân trường";
-      $("#target-id").textContent = `Nhấn ${getKeyBindingLabel("interact")} để ngồi nghỉ`;
-      $("#target-distance").textContent = `${nearbyBench.distance.toFixed(1)}m`;
+      $("#target-avatar").textContent = isBed ? "GN" : "GH";
+      $("#target-type").textContent = isBed ? "PHÒNG TRỰC BAN · GIƯỜNG NGHỈ" : nearbyRestSpot.spot.type;
+      $("#target-name").textContent = isBed ? nearbyRestSpot.spot.label : nearbyRestSpot.spot.label;
+      $("#target-id").textContent = isBed
+        ? bedAllowed ? "Ngủ một đêm · thức dậy lúc 06:00" : "Chỉ có thể ngủ từ 18:30 đến trước 06:00"
+        : `Nhấn ${getKeyBindingLabel("interact")} để ngồi nghỉ`;
+      $("#target-distance").textContent = `${nearbyRestSpot.distance.toFixed(1)}m`;
       card.classList.add("is-visible");
       return;
     }
@@ -2331,6 +2535,7 @@ function updateInteractionUI() {
 
 function interact() {
   if (!running) return;
+  if (sleeping) return;
   if (sitting) {
     standFromBench();
     return;
@@ -2338,9 +2543,10 @@ function interact() {
   if (currentPanel) return;
   const target = getNearbyTarget();
   if (!target) {
-    const nearbyBench = getNearbyBench();
-    if (nearbyBench) {
-      sitOnBench(nearbyBench.bench);
+    const nearbyRestSpot = getNearbyRestSpot();
+    if (nearbyRestSpot) {
+      if (nearbyRestSpot.kind === "bed") startSleep();
+      else sitOnBench(nearbyRestSpot.spot);
       return;
     }
     showToast(`Đi gần sinh viên hoặc xe cần xử lý rồi nhấn ${getKeyBindingLabel("interact")}.`, "warn");
@@ -2350,6 +2556,23 @@ function interact() {
   if (actor.state === "waitingEntry") inspectStudent(actor, false);
   else if (actor.state === "needsParking") alignBike(actor);
   else if (actor.state === "waitingExit") checkExit(actor);
+}
+
+function startSleep() {
+  if (!running || sleeping) return;
+  if (save.gameMinutes < SLEEP_START_MINUTE && save.gameMinutes >= MORNING_MINUTE) {
+    showToast("Chỉ có thể ngủ sau 18:30. Nghỉ đêm sẽ kết thúc lúc 06:00.", "warn");
+    return;
+  }
+  sleeping = true;
+  sleepTimer = 0;
+  pressedKeys.clear();
+  touchKeys.clear();
+  document.exitPointerLock?.();
+  $("#sleep-transition-title").textContent = "Đang nghỉ ngơi…";
+  $("#sleep-transition-detail").textContent = "Đêm đang trôi qua · thức dậy lúc 06:00.";
+  $("#sleep-transition").hidden = false;
+  requestAnimationFrame(() => $("#sleep-transition").classList.add("is-visible"));
 }
 
 function buyItem(id) {
@@ -2799,40 +3022,183 @@ function drawMinimap() {
   context.stroke();
 }
 
+function getWorldTimeFrame(minutes) {
+  const minute = ((minutes % GAME_MINUTES_PER_DAY) + GAME_MINUTES_PER_DAY) % GAME_MINUTES_PER_DAY;
+  let lower = WORLD_TIME_KEYFRAMES[0];
+  let upper = WORLD_TIME_KEYFRAMES[WORLD_TIME_KEYFRAMES.length - 1];
+  for (let index = 1; index < WORLD_TIME_KEYFRAMES.length; index += 1) {
+    if (minute <= WORLD_TIME_KEYFRAMES[index].minute) {
+      lower = WORLD_TIME_KEYFRAMES[index - 1];
+      upper = WORLD_TIME_KEYFRAMES[index];
+      break;
+    }
+  }
+  const blend = (minute - lower.minute) / (upper.minute - lower.minute);
+  const lerp = (a, b) => a + (b - a) * blend;
+  const lerpColor = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), blend);
+  return {
+    sky: lerpColor(lower.sky, upper.sky),
+    fog: lerpColor(lower.fog, upper.fog),
+    skyLight: lerpColor(lower.skyLight, upper.skyLight),
+    groundLight: lerpColor(lower.groundLight, upper.groundLight),
+    sunColor: lerpColor(lower.sunColor, upper.sunColor),
+    ambient: lerp(lower.ambient, upper.ambient),
+    sun: lerp(lower.sun, upper.sun),
+    moon: lerp(lower.moon, upper.moon),
+  };
+}
+
+function updateWorldLighting(minutes) {
+  if (!scene || !hemisphereLight || !sunLight || !moonLight) return;
+  const minute = ((minutes % GAME_MINUTES_PER_DAY) + GAME_MINUTES_PER_DAY) % GAME_MINUTES_PER_DAY;
+  const lighting = getWorldTimeFrame(minute);
+  scene.background.copy(lighting.sky);
+  scene.fog.color.copy(lighting.fog);
+  hemisphereLight.color.copy(lighting.skyLight);
+  hemisphereLight.groundColor.copy(lighting.groundLight);
+  hemisphereLight.intensity = lighting.ambient;
+  sunLight.color.copy(lighting.sunColor);
+  sunLight.intensity = lighting.sun;
+  moonLight.intensity = lighting.moon;
+
+  const angle = minute / GAME_MINUTES_PER_DAY * Math.PI * 2;
+  const sunX = Math.cos(angle) * 112;
+  const sunY = Math.sin(angle - Math.PI / 2) * 75 + 22;
+  const sunZ = Math.sin(angle) * 36;
+  sunOrb.position.set(sunX, sunY, sunZ);
+  sunOrb.visible = lighting.sun > 0.08;
+  sunLight.position.set(sunX, sunY, sunZ);
+  moonOrb.position.set(-sunX, -sunY, -sunZ);
+  moonOrb.visible = lighting.moon > 0.08;
+  moonLight.position.copy(moonOrb.position);
+
+  const nightStrength = Math.max(0, Math.min(1, 1 - lighting.sun / 2.4));
+  starField.material.opacity = nightStrength * 0.8;
+  starField.visible = nightStrength > 0.05;
+  for (const light of nightLights) {
+    light.intensity = light.userData.nightIntensity * nightStrength;
+    light.visible = nightStrength > 0.08;
+  }
+
+  if (officeRoof && officeBackWall && player) {
+    const localX = player.position.x + 10;
+    const localZ = player.position.z + 12.2;
+    const insideOffice = Math.abs(localX) < 2.45 && Math.abs(localZ) < 2.25;
+    const nearOffice = Math.hypot(localX, localZ) < 8;
+    officeRoof.visible = !nearOffice;
+    officeBackWall.visible = !insideOffice;
+  }
+}
+
+function advanceGameTime(realDelta) {
+  gameMinuteAccumulator += realDelta * GAME_MINUTES_PER_REAL_SECOND;
+  const minuteSteps = Math.floor(gameMinuteAccumulator);
+  if (minuteSteps < 1) return;
+  gameMinuteAccumulator -= minuteSteps;
+
+  const previousMinute = save.gameMinutes;
+  let crossedMorning = false;
+  for (let step = 0; step < minuteSteps; step += 1) {
+    save.gameMinutes = (save.gameMinutes + 1) % GAME_MINUTES_PER_DAY;
+    if (save.gameMinutes === MORNING_MINUTE) {
+      save.gameDay += 1;
+      crossedMorning = true;
+    }
+  }
+  if (crossedMorning || Math.floor(previousMinute / 5) !== Math.floor(save.gameMinutes / 5)) saveProgress();
+}
+
+function finishSleep() {
+  sleeping = false;
+  sleepTimer = 0;
+  gameMinuteAccumulator = 0;
+  save.gameDay += 1;
+  save.gameMinutes = MORNING_MINUTE;
+  saveProgress();
+  updateWorldLighting(save.gameMinutes);
+  updateShiftClock();
+  $("#sleep-transition-title").textContent = `06:00 · NGÀY ${save.gameDay}`;
+  $("#sleep-transition-detail").textContent = "Ca trực mới bắt đầu. Chúc bạn một ngày bình an!";
+  const overlay = $("#sleep-transition");
+  overlay.classList.remove("is-visible");
+  window.setTimeout(() => {
+    overlay.hidden = true;
+  }, 700);
+  spawnTimer = 4;
+  showToast(`Chào buổi sáng · Ngày ${save.gameDay}. Bạn đã hồi phục sau một đêm nghỉ ngơi.`);
+}
+
 function updateShiftClock() {
-  const total = (7 * 60 + 30 + Math.floor(shiftElapsed / 15)) % (24 * 60);
+  const total = save.gameMinutes;
   const hour = String(Math.floor(total / 60)).padStart(2, "0");
   const minute = String(total % 60).padStart(2, "0");
   $("#shift-clock").textContent = `${hour}:${minute}`;
+  $("#start-clock").textContent = `${hour}:${minute}`;
+  $("#shift-day").textContent = `NGÀY ${save.gameDay}`;
+  const period = total < 5 * 60 ? "BAN ĐÊM"
+    : total < MORNING_MINUTE ? "BÌNH MINH"
+      : total < 11 * 60 ? "BUỔI SÁNG"
+        : total < 15 * 60 ? "BUỔI TRƯA"
+          : total < 18 * 60 ? "BUỔI CHIỀU"
+            : total < 20 * 60 ? "HOÀNG HÔN" : "BAN ĐÊM";
+  $("#shift-period").textContent = period;
+  $("#briefing-time").textContent = `${period} · ${hour}:${minute}`;
+  const skyIcon = $("#shift-sky-icon");
+  skyIcon.textContent = total >= 19 * 60 || total < 5 * 60 ? "☾" : total < 7 * 60 || total >= 18 * 60 ? "◐" : "☀";
+  skyIcon.dataset.phase = total >= 19 * 60 || total < 5 * 60 ? "night" : total < 7 * 60 || total >= 18 * 60 ? "dawn" : "day";
+  $("#shift-time-fill").style.width = `${(total / GAME_MINUTES_PER_DAY) * 100}%`;
+  $(".shift-time-track").setAttribute("aria-valuenow", String(total));
+
+  const hasWaitingStudents = students.some((student) => ["waitingEntry", "needsParking", "waitingExit"].includes(student.state));
   const target = students.some((student) => student.state === "waitingEntry")
     ? "Sinh viên đang chờ ở làn vào. Tiếp cận và kiểm tra thẻ bằng E."
     : students.some((student) => student.state === "needsParking")
       ? "Một xe vừa đến nhà xe. Đi tới xe và căn vào ô đỗ."
       : students.some((student) => student.state === "waitingExit")
         ? "Sinh viên đang chờ tại làn ra. Xác minh thẻ để kết thúc lượt."
-        : "Theo dõi hai làn cổng và giữ cho nhà xe gọn gàng.";
+        : total >= SLEEP_START_MINUTE || total < MORNING_MINUTE
+          ? "Ca trực đã yên ắng. Về phòng trực nghỉ ngơi để thức dậy lúc 06:00."
+          : "Theo dõi hai làn cổng và giữ cho nhà xe gọn gàng.";
   $("#shift-objective").textContent = target;
   const next = missions.find((mission) => !save.completed[mission.id]);
   $("#shift-next-text").textContent = next
     ? `Nhiệm vụ kế tiếp: ${next.name.toLowerCase()} · ${missionValue(next)}/${next.target}`
-    : "Đã hoàn thành các nhiệm vụ ca trực hiện tại.";
+    : hasWaitingStudents
+      ? "Giải quyết các lượt đang chờ trước khi nghỉ qua đêm."
+      : "Hoàn thành nhiệm vụ hiện tại hoặc nghỉ qua đêm từ 18:30.";
 }
 
 function animate() {
   requestAnimationFrame(animate);
-  const delta = Math.min(clock.getDelta(), 0.05);
+  const frameDelta = clock.getDelta();
+  const delta = Math.min(frameDelta, 0.05);
   if (running) {
-    shiftElapsed += delta;
-    updatePlayer(delta);
-    updateActors(delta);
-    updateEmployees(delta);
-    spawnTimer -= delta;
-    if (spawnTimer <= 0) {
-      spawnStudent();
-      spawnTimer = 10.5 + Math.random() * 4.5;
+    if (sleeping) {
+      sleepTimer += delta;
+      const duration = 2.8;
+      const nightLength = (MORNING_MINUTE - save.gameMinutes + GAME_MINUTES_PER_DAY) % GAME_MINUTES_PER_DAY;
+      const previewMinutes = (save.gameMinutes + nightLength * Math.min(sleepTimer / duration, 1)) % GAME_MINUTES_PER_DAY;
+      updateWorldLighting(previewMinutes);
+      if (sleepTimer >= duration) finishSleep();
+    } else {
+      shiftElapsed += delta;
+      advanceGameTime(Math.min(frameDelta, 0.1));
+      worldLightingTimer += delta;
+      if (worldLightingTimer >= 0.12) {
+        updateWorldLighting(save.gameMinutes);
+        worldLightingTimer = 0;
+      }
+      updatePlayer(delta);
+      updateActors(delta);
+      updateEmployees(delta);
+      spawnTimer -= delta;
+      if (spawnTimer <= 0) {
+        spawnStudent();
+        spawnTimer = 10.5 + Math.random() * 4.5;
+      }
+      updateShiftClock();
+      updateInteractionUI();
     }
-    updateShiftClock();
-    updateInteractionUI();
   }
   playerVisual?.update(delta);
   cameraUpdate();
@@ -2988,8 +3354,10 @@ async function initialize() {
     buildCampus();
     buildPlayerColliders();
     createPlayer();
+    updateWorldLighting(save.gameMinutes);
     configureControls();
     updateHud();
+    updateShiftClock();
     setCameraMode(false);
     await loadCharacterAssets();
     if (playerVisual) {

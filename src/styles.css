@@ -163,7 +163,7 @@ button { font: inherit; }
 .settings-button { min-width: 52px; }
 .settings-button span { font-size: 17px; line-height: 19px; }
 
-.shift-card { position: absolute; z-index: 3; top: calc(103px + min(20vh, 153px) + 12px); left: 26px; width: min(310px, calc(100vw - 52px)); max-height: min(14vh, 105px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(200,239,117,.58) rgba(255,255,255,.06); padding: 11px 15px; border: 1px solid var(--line); background: rgba(15,25,30,.76); backdrop-filter: blur(10px); opacity: 0; transform: translateX(-8px); transition: .35s ease; pointer-events: auto; }
+.shift-card { position: absolute; z-index: 3; top: calc(103px + min(20vh, 153px) + 12px); left: 26px; width: min(310px, calc(100vw - 52px)); max-height: min(26vh, 184px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(200,239,117,.58) rgba(255,255,255,.06); padding: 11px 15px; border: 1px solid var(--line); background: rgba(15,25,30,.76); backdrop-filter: blur(10px); opacity: 0; transform: translateX(-8px); transition: .35s ease; pointer-events: auto; }
 .shift-card.is-visible { opacity: 1; transform: none; }
 .shift-card-top { display: flex; align-items: center; gap: 7px; color: var(--muted); font: 8px "DM Mono", monospace; letter-spacing: .8px; }
 .hud-card-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -171,12 +171,28 @@ button { font: inherit; }
 .hud-card-toggle:hover { background: rgba(200,239,117,.12); }
 .hud-card-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .hud-card.is-collapsed { width: min(220px, calc(100vw - 20px)); max-height: 54px; overflow: hidden; }
-.shift-card-top #shift-clock { margin-left: auto; color: var(--ink); font-size: 10px; }
-.shift-card-top #shift-clock + .hud-card-toggle { margin-left: 0; }
+.shift-sky-icon { color: #f3c879; font-size: 15px; line-height: 1; }
+.shift-sky-icon[data-phase="night"] { color: #a9c8f3; }
+.shift-sky-icon[data-phase="dawn"], .shift-sky-icon[data-phase="dusk"] { color: #f0a879; }
+.shift-time-display { display: flex; align-items: baseline; gap: 9px; margin: 8px 0 6px; }
+.shift-time-display #shift-clock { color: var(--ink); font: 700 23px "DM Mono", monospace; letter-spacing: -.8px; }
+.shift-time-display #shift-day { color: var(--accent); font: 8px "DM Mono", monospace; letter-spacing: .6px; }
+.shift-time-display #shift-period { margin-left: auto; color: var(--muted); font: 7px "DM Mono", monospace; letter-spacing: .7px; }
+.shift-time-track { height: 3px; overflow: hidden; border-radius: 999px; background: rgba(255,255,255,.09); }
+.shift-time-track > span { display: block; width: 31.25%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #85afd0, #f3c879 35%, #e99769 75%, #879dda); transition: width .35s linear; }
 .live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--accent); }
 .shift-card p { margin: 8px 0; font-size: 11px; line-height: 1.65; }
 .shift-next { display: flex; gap: 7px; padding-top: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; }
 .shift-next-icon { color: var(--accent); }
+
+.sleep-transition { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: rgba(7,12,22,.94); opacity: 0; pointer-events: none; transition: opacity .65s ease; }
+.sleep-transition[hidden] { display: none; }
+.sleep-transition.is-visible { opacity: 1; pointer-events: auto; }
+.sleep-transition-card { display: grid; justify-items: center; gap: 9px; text-align: center; }
+.sleep-moon { color: #c5d6f1; font-size: 42px; filter: drop-shadow(0 0 22px rgba(151,184,239,.5)); }
+.sleep-transition-card .eyebrow { margin-top: 8px; }
+.sleep-transition-card h2 { margin: 0; font-size: clamp(24px, 5vw, 38px); letter-spacing: -1px; }
+.sleep-transition-card > p:last-child { margin: 0; color: var(--muted); font-size: 11px; }
 
 .mini-map-wrap { position: absolute; z-index: 3; top: 103px; right: 26px; width: 260px; max-height: min(30vh, 240px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(200,239,117,.58) rgba(255,255,255,.06); padding: 10px; border: 1px solid var(--line); background: rgba(15,25,30,.76); backdrop-filter: blur(10px); opacity: 0; transform: translateX(8px); transition: .35s ease; }
 .mini-map-wrap.is-visible { opacity: 1; transform: none; }
@@ -437,7 +453,8 @@ button { font: inherit; }
   .icon-button { min-width: 32px; }
   .icon-button span { font-size: 14px; }
   .camera-button { min-width: 30px; }
-  .shift-card { max-height: min(18vh, 118px); padding: 10px; }
+  .shift-card { max-height: min(27vh, 176px); padding: 10px; }
+  .shift-time-display #shift-clock { font-size: 20px; }
   .shift-card p { font-size: 9px; }
   .mission-peek { top: 82px; left: 10px; width: min(170px, calc(100vw - 20px)); max-height: min(24vh, 120px); padding: 8px; }
   .shift-card { top: calc(82px + min(24vh, 120px) + 8px); left: 10px; width: min(150px, calc(100vw - 170px)); max-height: min(18vh, 118px); padding: 10px; }

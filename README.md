@@ -16,13 +16,15 @@ Sau đó mở `http://localhost:8080`. Project dùng Three.js từ jsDelivr và 
 
 - `W A S D`: di chuyển; giữ `Shift` để chạy.
 - Chuột: quan sát; bấm vào cảnh để khóa chuột, `Esc` để mở khóa.
-- `E`: kiểm tra thẻ, căn xe vào ô, xác nhận thẻ ra cổng, hoặc ngồi/đứng dậy tại ghế gỗ tùy vị trí.
+- `E`: kiểm tra thẻ, căn xe vào ô, xác nhận thẻ ra cổng, ngồi ở ghế hoặc ngủ tại giường phòng trực.
 - `V`: chuyển góc nhìn thứ nhất/thứ ba.
 - Góc nhìn thứ ba lùi xa hơn để quan sát khu vực; sơ đồ góc phải hiển thị toàn khuôn viên.
 - `J`, `B`, `I`: mở nhiệm vụ, cửa hàng và tủ đồ.
 - Nút **Bắt đầu tan học** trong bảng nhiệm vụ gọi sinh viên đã gửi xe ra lấy xe.
 
-Tiến trình, tiền và vật phẩm được lưu cục bộ trong trình duyệt.
+Một ngày trong game kéo dài 12 phút thời gian thực. Đồng hồ, trời sáng/tối, mặt trời, mặt trăng và đèn khuôn viên thay đổi theo thời gian. Từ 18:30 đến trước 06:00, có thể đến giường trong phòng trực để ngủ và chuyển thẳng sang 06:00 ngày hôm sau.
+
+Tiến trình, ngày giờ, tiền và vật phẩm được lưu cục bộ trong trình duyệt.
 
 ## Tài nguyên
 
