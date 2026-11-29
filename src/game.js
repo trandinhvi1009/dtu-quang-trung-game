@@ -14,10 +14,10 @@ const mapContext = canvasMap.getContext("2d");
 const clock = new THREE.Clock();
 
 const WORLD = {
-  entryGateZ: -17,
+  entryGateZ: -21,
   entryLaneX: -4,
   exitLaneX: 4,
-  entryStopZ: -19,
+  entryStopZ: -23,
   exitStopZ: -12,
   parkingX: 18,
   parkingZ: 11,
@@ -434,7 +434,7 @@ function buildPlayerColliders() {
   scene.updateMatrixWorld(true);
   for (const object of blockingObjects) {
     const bounds = new THREE.Box3().setFromObject(object);
-    if (!bounds.isEmpty()) {
+    if (!bounds.isEmpty() && bounds.min.y < 2.0) {
       playerColliders.push({
         kind: "box",
         minX: bounds.min.x,
@@ -591,7 +591,7 @@ function makeCampusEmblemTexture() {
   return texture;
 }
 
-function buildStoneFenceRun(axis, fixed, start, end, materials) {
+function buildStoneFenceRun(axis, fixed, start, end, materials, { skipStartPier = false, skipEndPier = false } = {}) {
   const horizontal = axis === "x";
   const length = end - start;
   const middle = (start + end) / 2;
@@ -607,6 +607,8 @@ function buildStoneFenceRun(axis, fixed, start, end, materials) {
 
   for (let along = start; along <= end + 0.01; along += 4.6) {
     const position = Math.min(along, end);
+    if (skipStartPier && Math.abs(position - start) < 0.01) continue;
+    if (skipEndPier && Math.abs(position - end) < 0.01) continue;
     makeBox(scene, 0.72, 1.76, 0.72, materials.pier, point(position, 0.88), true, true);
     makeBox(scene, 0.9, 0.14, 0.9, materials.cap, point(position, 1.79), false);
   }
@@ -625,8 +627,8 @@ function buildStonePerimeter() {
   const sideStart = -21;
   const sideEnd = 58;
   buildStoneFenceRun("x", sideStart, -37, -35, materials);
-  buildStoneFenceRun("x", sideStart, -17, -15, materials);
-  buildStoneFenceRun("x", sideStart, 15, 37, materials);
+  buildStoneFenceRun("x", sideStart, -17, -15, materials, { skipEndPier: true });
+  buildStoneFenceRun("x", sideStart, 15, 37, materials, { skipStartPier: true });
   buildStoneFenceRun("z", -37, sideStart, sideEnd, materials);
   buildStoneFenceRun("z", 37, sideStart, sideEnd, materials);
   buildStoneFenceRun("x", sideEnd, -37, 37, materials);
@@ -676,7 +678,7 @@ function addCampusNamePlaque(parent, stoneMaterial, trimMaterial, darkMaterial) 
   parent.add(emblem);
 }
 
-function addSign(parent, text, subtitle, width, position, background) {
+function addSign(parent, text, subtitle, width, position, background, reverseOffset = 0.018) {
   const geometry = new THREE.PlaneGeometry(width, width * 0.25);
   const material = new THREE.MeshStandardMaterial({ map: makeSignTexture([text, subtitle], background), roughness: 0.72, metalness: 0.08 });
   const sign = new THREE.Mesh(geometry, material);
@@ -684,7 +686,7 @@ function addSign(parent, text, subtitle, width, position, background) {
   sign.rotation.y = Math.PI;
   parent.add(sign);
   const reverseSign = new THREE.Mesh(geometry, material);
-  reverseSign.position.set(position[0], position[1], position[2] + 0.018);
+  reverseSign.position.set(position[0], position[1], position[2] + reverseOffset);
   parent.add(reverseSign);
   return sign;
 }
@@ -773,8 +775,8 @@ function buildRoadMarkings() {
   // The two lanes are labeled on the approach and inside the campus.
   const entryStripe = makeMaterial(0x6d9d65, 0.8);
   const exitStripe = makeMaterial(0xb77b5c, 0.8);
-  makeBox(scene, 3.4, 0.025, 0.3, entryStripe, [WORLD.entryLaneX, 0.04, -17], false);
-  makeBox(scene, 3.4, 0.025, 0.3, exitStripe, [WORLD.exitLaneX, 0.04, -17], false);
+  makeBox(scene, 3.4, 0.025, 0.3, entryStripe, [WORLD.entryLaneX, 0.04, WORLD.entryGateZ], false);
+  makeBox(scene, 3.4, 0.025, 0.3, exitStripe, [WORLD.exitLaneX, 0.04, WORLD.entryGateZ], false);
 }
 
 function buildFrontGate() {
@@ -782,27 +784,36 @@ function buildFrontGate() {
   const stone = makeMaterial(0xc4b79e, 0.9);
   const gold = makeMaterial(0xc8a76a, 0.5, 0.55);
   const wall = makeMaterial(0xb3aa94, 0.94);
-  for (const x of [-14, -10.6, -1.6, 1.6, 10.6, 14]) {
-    makeBox(scene, 0.45, 4.8, 0.6, stone, [x, 2.4, WORLD.entryGateZ], true, true);
-    makeBox(scene, 0.59, 0.24, 0.76, gold, [x, 4.92, WORLD.entryGateZ], true);
-    makeBox(scene, 0.58, 0.24, 0.76, gold, [x, 0.16, WORLD.entryGateZ], false);
+  for (const x of [-15, -10.6, -1.6, 1.6, 10.6, 15]) {
+    const outer = Math.abs(x) === 15;
+    const pillarWidth = outer ? 0.72 : 0.45;
+    const pillarDepth = outer ? 0.72 : 0.6;
+    const trimWidth = outer ? 0.86 : 0.59;
+    const trimDepth = outer ? 0.86 : 0.76;
+    makeBox(scene, pillarWidth, 4.8, pillarDepth, stone, [x, 2.4, WORLD.entryGateZ], true, true);
+    makeBox(scene, trimWidth, 0.24, trimDepth, gold, [x, 4.92, WORLD.entryGateZ], true);
+    makeBox(scene, trimWidth, 0.24, trimDepth, gold, [x, 0.16, WORLD.entryGateZ], false);
   }
-  makeBox(scene, 5, 2.4, 0.42, wall, [-7.1, 3.6, WORLD.entryGateZ], true, true);
-  makeBox(scene, 5, 2.4, 0.42, wall, [7.1, 3.6, WORLD.entryGateZ], true, true);
-  makeBox(scene, 19.8, 0.28, 0.42, charcoal, [0, 5.18, WORLD.entryGateZ], true);
-  makeBox(scene, 19.8, 0.18, 0.5, gold, [0, 5.01, WORLD.entryGateZ], false);
+  // Overhead gate beams stay well above ground height and never block players walking beneath.
+  makeBox(scene, 9.0, 1.35, 0.42, wall, [-6.1, 4.12, WORLD.entryGateZ], true, false);
+  makeBox(scene, 9.0, 1.35, 0.42, wall, [6.1, 4.12, WORLD.entryGateZ], true, false);
+  makeBox(scene, 4.4, 0.7, 0.42, wall, [-12.8, 4.45, WORLD.entryGateZ], true, false);
+  makeBox(scene, 4.4, 0.7, 0.42, wall, [12.8, 4.45, WORLD.entryGateZ], true, false);
+  makeBox(scene, 3.2, 0.7, 0.42, wall, [0, 4.45, WORLD.entryGateZ], true, false);
+  makeBox(scene, 31.0, 0.28, 0.48, charcoal, [0, 5.18, WORLD.entryGateZ], true, false);
+  makeBox(scene, 31.0, 0.18, 0.56, gold, [0, 5.01, WORLD.entryGateZ], false, false);
 
-  addSign(scene, "CỔNG VÀO", "ENTRY  ·  SINH VIÊN", 4.3, [WORLD.entryLaneX, 4.05, WORLD.entryGateZ - 0.27], "#173a36");
-  addSign(scene, "CỔNG RA", "EXIT  ·  TAN HỌC", 4.3, [WORLD.exitLaneX, 4.05, WORLD.entryGateZ - 0.27], "#443a30");
+  addSign(scene, "CỔNG VÀO", "ENTRY  ·  SINH VIÊN", 4.1, [WORLD.entryLaneX, 4.12, WORLD.entryGateZ - 0.24], "#173a36", 0.48);
+  addSign(scene, "CỔNG RA", "EXIT  ·  TAN HỌC", 4.1, [WORLD.exitLaneX, 4.12, WORLD.entryGateZ - 0.24], "#443a30", 0.48);
 
   // Low side rails leave the marked entrance and exit lanes open.
   for (const side of [-1, 1]) {
     const rail = makeMaterial(side < 0 ? 0x42624f : 0x5d5547, 0.68, 0.2);
-    for (let index = 0; index < 9; index += 1) {
-      const z = -17 + index * 4.6;
+    for (let index = 0; index < 10; index += 1) {
+      const z = WORLD.entryGateZ + index * 4.54;
       const x = side * 13.6;
       makeBox(scene, 0.14, 1.1, 0.15, charcoal, [x, 0.55, z], false, true);
-      if (index < 8) makeBox(scene, 0.15, 0.14, 4.6, rail, [x, 0.88, z + 2.3], false, true);
+      if (index < 9) makeBox(scene, 0.15, 0.14, 4.54, rail, [x, 0.88, z + 2.27], false, true);
     }
   }
 
@@ -811,12 +822,12 @@ function buildFrontGate() {
     { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
   ]) {
     const kioskMaterial = makeMaterial(0x344442, 0.54, 0.24);
-    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, -16.3], true, true);
-    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, -16.3], true, true);
+    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, WORLD.entryGateZ + 0.7], true, true);
+    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, WORLD.entryGateZ + 0.7], true, true);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshStandardMaterial({ color: lane.color, emissive: lane.color, emissiveIntensity: 0.6 }));
-    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, -16.3);
+    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, WORLD.entryGateZ + 0.7);
     scene.add(lamp);
-    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, -17.8], false);
+    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, WORLD.entryGateZ - 0.8], false);
   }
 
   const booth = new THREE.Group();
@@ -1323,7 +1334,7 @@ function spawnStudent() {
   const student = createActor({
     name,
     modelKey,
-    position: { x: WORLD.entryLaneX, z: -28 - Math.random() * 2 },
+    position: { x: WORLD.entryLaneX, z: WORLD.entryGateZ - 11 - Math.random() * 2 },
     bikeColor: bikeColors[Math.floor(Math.random() * bikeColors.length)],
     status: "arriving",
     valid: Math.random() > 0.16,
@@ -1434,7 +1445,7 @@ function inspectStudent(student, assisted = false) {
   } else {
     award(xp, reward, assisted ? "Đồng đội phát hiện thẻ không hợp lệ." : "Đã từ chối thẻ không hợp lệ.");
     student.state = "rejected";
-    setRoute(student, [{ x: WORLD.entryLaneX, z: -30 }], "rejected");
+    setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
   }
 }
 
@@ -1454,7 +1465,7 @@ function checkExit(student) {
   if (student.state !== "waitingExit") return;
   recordMission("exit");
   award(28, 70, "Đã kiểm tra thẻ ra cổng.");
-  setRoute(student, [{ x: WORLD.exitLaneX, z: -29 }], "leaving");
+  setRoute(student, [{ x: WORLD.exitLaneX, z: WORLD.entryGateZ - 12 }], "leaving");
 }
 
 function getNearbyTarget() {
@@ -1862,9 +1873,11 @@ function drawMinimap() {
   context.fillText("NHÀ XE", parkingLabel.x - 18, parkingLabel.y + 4);
   context.fillStyle = "#c7ef75";
   context.font = "9px 'DM Mono', monospace";
-  context.fillText("VÀO", toMap(-4, -18).x - 11, toMap(-4, -18).y - 5);
+  const entryLabel = toMap(WORLD.entryLaneX, WORLD.entryGateZ);
+  context.fillText("VÀO", entryLabel.x - 11, entryLabel.y - 6);
   context.fillStyle = "#dda678";
-  context.fillText("RA", toMap(4, -18).x - 5, toMap(4, -18).y - 5);
+  const exitLabel = toMap(WORLD.exitLaneX, WORLD.entryGateZ);
+  context.fillText("RA", exitLabel.x - 5, exitLabel.y - 6);
   for (const student of students) {
     const point = toMap(student.root.position.x, student.root.position.z);
     context.fillStyle = student.state === "waitingExit" ? "#e5a56e" : "#f2cb72";
