@@ -5,6 +5,8 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 const $ = (selector) => document.querySelector(selector);
 const SAVE_KEY = "dtu-quang-trung-save";
 const KEY_BINDINGS_KEY = `${SAVE_KEY}-key-bindings`;
+const MUSIC_KEY = `${SAVE_KEY}-music`;
+const MUSIC_VOLUME_KEY = `${SAVE_KEY}-music-volume`;
 const sceneRoot = $("#scene-root");
 const startScreen = $("#start-screen");
 const startButton = $("#start-button");
@@ -13,6 +15,9 @@ const loadingError = $("#loading-error");
 const canvasMap = $("#minimap");
 const mapContext = canvasMap.getContext("2d");
 const clock = new THREE.Clock();
+const backgroundMusic = new Audio("./assets/audio/01_ngay_truoc_cong_truong.mp3");
+backgroundMusic.loop = true;
+backgroundMusic.preload = "none";
 
 const WORLD = {
   entryGateZ: -21,
@@ -199,6 +204,84 @@ function saveKeyBindings() {
   }
 }
 
+function readMusicEnabled() {
+  try {
+    const stored = localStorage.getItem(MUSIC_KEY);
+    if (stored === null) return true;
+    if (stored === "true") return true;
+    if (stored === "false") return false;
+    throw new TypeError("Cài đặt nhạc nền không đúng định dạng.");
+  } catch (error) {
+    console.warn("Không thể đọc cài đặt nhạc nền; mặc định bật nhạc.", error);
+    return true;
+  }
+}
+
+let musicEnabled = readMusicEnabled();
+
+function readMusicVolume() {
+  try {
+    const stored = localStorage.getItem(MUSIC_VOLUME_KEY);
+    if (stored === null) return 30;
+    const volume = Number(stored);
+    if (Number.isInteger(volume) && volume >= 0 && volume <= 100) return volume;
+    throw new TypeError("Mức âm lượng nhạc không đúng định dạng.");
+  } catch (error) {
+    console.warn("Không thể đọc âm lượng nhạc đã lưu; dùng mức 30%.", error);
+    return 30;
+  }
+}
+
+let musicVolume = readMusicVolume();
+backgroundMusic.volume = musicVolume / 100;
+
+function updateMusicVolume(value, persist = false) {
+  const volume = Number(value);
+  if (!Number.isInteger(volume) || volume < 0 || volume > 100) return;
+  musicVolume = volume;
+  backgroundMusic.volume = volume / 100;
+  const output = $("#music-volume-value");
+  if (output) output.textContent = `${volume}%`;
+  const slider = $("#music-volume");
+  if (slider) slider.setAttribute("aria-valuetext", `${volume}%`);
+  if (!persist) return;
+  try {
+    localStorage.setItem(MUSIC_VOLUME_KEY, String(volume));
+  } catch (error) {
+    console.error("Không thể lưu âm lượng nhạc.", error);
+    showToast("Đã đổi âm lượng cho phiên này nhưng không lưu được cài đặt.", "warn");
+  }
+}
+
+function syncBackgroundMusic() {
+  if (!musicEnabled || !running) {
+    backgroundMusic.pause();
+    return;
+  }
+  if (!backgroundMusic.paused) return;
+  backgroundMusic.play().catch((error) => {
+    if (!musicEnabled || !running) return;
+    console.error("Không thể phát nhạc nền.", error);
+    showToast("Không phát được nhạc nền. Hãy kiểm tra tệp nhạc.", "warn");
+  });
+}
+
+function toggleBackgroundMusic() {
+  musicEnabled = !musicEnabled;
+  let saved = true;
+  try {
+    localStorage.setItem(MUSIC_KEY, String(musicEnabled));
+  } catch (error) {
+    saved = false;
+    console.error("Không thể lưu cài đặt nhạc nền.", error);
+  }
+  syncBackgroundMusic();
+  renderSettings();
+  showToast(saved
+    ? `Đã ${musicEnabled ? "bật" : "tắt"} nhạc nền.`
+    : "Đã đổi nhạc nền cho phiên này nhưng không lưu được cài đặt.", saved ? undefined : "warn");
+}
+
 function updateKeyHintLabels() {
   document.querySelectorAll("[data-key-hint]").forEach((element) => {
     const actionId = element.dataset.keyHint;
@@ -299,6 +382,7 @@ const touchKeys = new Set();
 const students = [];
 const employees = [];
 const characterTemplates = {};
+const bikeTemplates = {};
 const desiredDirection = new THREE.Vector3();
 const benches = [];
 const blockingObjects = [];
@@ -472,7 +556,7 @@ function renderPanel(kind) {
   $("#panel-title").textContent = selected[1];
   $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
   $("#panel-tabs").hidden = kind === "settings";
-  $("#panel-footer-label").textContent = kind === "settings" ? "PHÍM ĐƯỢC LƯU TỰ ĐỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
+  $("#panel-footer-label").textContent = kind === "settings" ? "CÀI ĐẶT ĐƯỢC LƯU TỰ ĐỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
   $("#panel-tabs").querySelectorAll("[data-panel-tab]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.panelTab === kind));
   if (kind === "shop") content.innerHTML = renderShop();
   else if (kind === "inventory") content.innerHTML = renderInventory();
@@ -509,7 +593,17 @@ function renderSettings(confirmingReset = false) {
     return;
   }
   const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
-  content.innerHTML = `<section class="settings-keybindings">
+  content.innerHTML = `<article class="settings-card music-setting">
+    <div class="settings-icon">♫</div>
+    <div class="settings-copy"><strong>Nhạc nền</strong>
+      <p>Bật hoặc tắt nhạc trong khi chơi. Lựa chọn được lưu tự động.</p></div>
+    <button type="button" class="music-toggle" role="switch" aria-label="Nhạc nền" aria-checked="${musicEnabled}" data-action="toggle-music">${musicEnabled ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
+  </article>
+  <div class="music-volume-setting">
+    <div class="music-volume-heading"><label for="music-volume">Âm lượng nhạc</label><output id="music-volume-value">${musicVolume}%</output></div>
+    <input id="music-volume" data-music-volume type="range" min="0" max="100" step="1" value="${musicVolume}" aria-label="Âm lượng nhạc nền" aria-valuetext="${musicVolume}%">
+  </div>
+  <section class="settings-keybindings">
     <div class="keybind-intro">
       <strong>Phím di chuyển</strong>
       <p>Chọn một phím để đổi, sau đó nhấn phím mới. Mỗi phím chỉ gán cho một chức năng; nhấn Esc để hủy.</p>
@@ -1304,7 +1398,7 @@ function buildCampusDetails() {
   }
 }
 
-function createBike(color = bikeColors[Math.floor(Math.random() * bikeColors.length)]) {
+function createProceduralBike(color = bikeColors[Math.floor(Math.random() * bikeColors.length)]) {
   const bike = new THREE.Group();
   const rubber = makeMaterial(0x202323, 0.9);
   const hub = makeMaterial(0x868a82, 0.38, 0.72);
@@ -1342,6 +1436,26 @@ function createBike(color = bikeColors[Math.floor(Math.random() * bikeColors.len
   makeBox(bike, 0.55, 0.07, 0.12, seat, [0, 0.87, 0.59], false);
   makeBox(bike, 0.32, 0.11, 0.12, makeMaterial(0x7d3129, 0.42), [0, 0.66, 0.65], false);
   bike.scale.setScalar(1.14);
+  return bike;
+}
+
+function createBike(color = bikeColors[Math.floor(Math.random() * bikeColors.length)]) {
+  const modelKeys = Object.keys(bikeTemplates);
+  if (!modelKeys.length) return createProceduralBike(color);
+
+  const modelKey = modelKeys[Math.floor(Math.random() * modelKeys.length)];
+  const bike = new THREE.Group();
+  bike.name = modelKey;
+  bike.userData.sharedTemplateKey = modelKey;
+  const model = bikeTemplates[modelKey].clone(true);
+  if (modelKey === "vario") model.rotation.y = Math.PI;
+  bike.add(model);
+  bike.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = true;
+      object.receiveShadow = true;
+    }
+  });
   return bike;
 }
 
@@ -1609,7 +1723,7 @@ function startStudentDeparture() {
 
 function finishActor(actor) {
   scene.remove(actor.root);
-  disposeObjectResources(actor.bike);
+  if (!actor.bike.userData.sharedTemplateKey) disposeObjectResources(actor.bike);
   disposeObjectResources(actor.visual.gear);
   if (!characterTemplates[actor.modelKey]) disposeObjectResources(actor.visual.model);
   const index = students.indexOf(actor);
@@ -1907,6 +2021,7 @@ function handlePanelAction(event) {
   else if (itemAction === "equip") equipItem(button.dataset.itemId);
   else if (itemAction === "hire") hireEmployee();
   else if (button.dataset.action === "call-students") startStudentDeparture();
+  else if (button.dataset.action === "toggle-music") toggleBackgroundMusic();
   else if (button.dataset.action === "rebind-key" && KEY_BINDING_ACTIONS.some(({ id }) => id === button.dataset.keyAction)) {
     pendingKeyBinding = button.dataset.keyAction;
     renderSettings();
@@ -2273,6 +2388,7 @@ function configureControls() {
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
   $("#start-button").addEventListener("click", () => {
     running = true;
+    syncBackgroundMusic();
     startScreen.classList.add("is-hidden");
     showGameHud();
     spawnStudent();
@@ -2286,6 +2402,14 @@ function configureControls() {
     if (tab) renderPanel(tab.dataset.panelTab);
   });
   $("#panel-content").addEventListener("click", handlePanelAction);
+  $("#panel-content").addEventListener("input", (event) => {
+    const slider = event.target.closest("[data-music-volume]");
+    if (slider) updateMusicVolume(slider.value);
+  });
+  $("#panel-content").addEventListener("change", (event) => {
+    const slider = event.target.closest("[data-music-volume]");
+    if (slider) updateMusicVolume(slider.value, true);
+  });
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
   $("#call-students").addEventListener("click", startStudentDeparture);
   document.querySelectorAll("[data-card-toggle]").forEach((toggle) => {
@@ -2314,29 +2438,33 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
-    ["guard", "./assets/models/OldClassy_Male.glb"],
-    ["casualMale", "./assets/models/Casual2_Male.glb"],
-    ["casualFemale", "./assets/models/Casual_Female.glb"],
+    ["character", "guard", "./assets/models/OldClassy_Male.glb"],
+    ["character", "casualMale", "./assets/models/Casual2_Male.glb"],
+    ["character", "casualFemale", "./assets/models/Casual_Female.glb"],
+    ["bike", "vario", "./assets/models/vario.glb"],
+    ["bike", "vespa", "./assets/models/vespa.glb"],
   ];
-  const results = await Promise.all(assets.map(async ([key, url]) => {
+  const results = await Promise.all(assets.map(async ([type, key, url]) => {
     try {
       const gltf = await loader.loadAsync(url);
-      return { key, gltf };
+      return { type, key, gltf };
     } catch (error) {
       assetWarningCount += 1;
-      console.error(`Không tải được model ${url}; sẽ dùng nhân vật dự phòng.`, error);
-      return { key, gltf: null };
+      console.error(`Không tải được model ${url}; sẽ dùng model dự phòng.`, error);
+      return { type, key, gltf: null };
     }
   }));
-  for (const { key, gltf } of results) {
-    if (gltf) characterTemplates[key] = gltf;
+  for (const { type, key, gltf } of results) {
+    if (!gltf) continue;
+    if (type === "bike") bikeTemplates[key] = gltf.scene;
+    else characterTemplates[key] = gltf;
   }
   if (assetWarningCount) {
-    loadingError.textContent = "Một số model chưa tải được; game sẽ dùng nhân vật 3D dự phòng.";
+    loadingError.textContent = "Một số model chưa tải được; game sẽ dùng model 3D dự phòng.";
     loadingError.style.display = "block";
     loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
   } else {
-    loadStatus.textContent = "Khuôn viên và 3 model nhân vật đã sẵn sàng.";
+    loadStatus.textContent = "Khuôn viên, nhân vật và 2 mẫu xe máy đã sẵn sàng.";
   }
 }
 
