@@ -37,7 +37,7 @@ const WORLD = {
   parkingDepth: 25,
 };
 
-const GUARD_OFFICE_POSITION = { x: -10, z: -15.2 };
+const GUARD_OFFICE_POSITION = { x: -10, z: -17.25 };
 const GUARD_OFFICE_WIDTH = 5.6;
 const GUARD_OFFICE_DEPTH = 5.4;
 const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
@@ -1525,12 +1525,7 @@ function buildGuardOffice() {
   for (const x of [-2.32, 2.32]) {
     makeBox(office, 0.96, 1.55, 0.22, stone, [x, 1.62, frontZ], true, true);
   }
-  makeBox(office, 3.68, 1.48, 0.035, glass, [0, 1.62, frontZ - 0.07], false);
-  makeBox(office, 3.88, 0.09, 0.12, trim, [0, 2.42, frontZ - 0.06], false);
-  makeBox(office, 3.88, 0.09, 0.12, trim, [0, 0.82, frontZ - 0.06], false);
-  makeBox(office, 0.09, 1.68, 0.12, trim, [-1.94, 1.62, frontZ - 0.06], false);
-  makeBox(office, 0.09, 1.68, 0.12, trim, [1.94, 1.62, frontZ - 0.06], false);
-  makeBox(office, 0.055, 1.5, 0.13, trim, [0, 1.62, frontZ - 0.08], false);
+  makeBox(office, 3.68, 1.55, 0.22, wall, [0, 1.62, frontZ], true, true);
 
   const leftSideX = -halfWidth + 0.11;
   const rightSideX = halfWidth - 0.11;
@@ -1559,16 +1554,17 @@ function buildGuardOffice() {
   }
   makeBox(office, 1.62, 0.12, 0.16, trim, [0, 2.35, halfDepth - 0.04], false);
 
-  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x39453f, roughness: 0.58, metalness: 0.2 });
+  const roofMaterial = new THREE.MeshStandardMaterial({ color: 0x627261, roughness: 0.78, metalness: 0.04 });
+  const roofEdge = makeMaterial(0xb09b74, 0.82);
   const roof = new THREE.Group();
   office.add(roof);
   makeBox(roof, officeWidth, 0.12, officeDepth, makeMaterial(0xd0c8b3, 0.92), [0, 3.02, 0], false);
   for (const side of [-1, 1]) {
     const slope = makeBox(roof, 3.08, 0.16, officeDepth + 0.5, roofMaterial, [side * 1.39, 3.48, 0], true);
     slope.rotation.z = side * 0.28;
-    makeBox(roof, 0.14, 0.24, officeDepth + 0.56, makeMaterial(0x887d68, 0.84), [side * 2.82, 3.12, 0], true);
+    makeBox(roof, 0.14, 0.24, officeDepth + 0.56, roofEdge, [side * 2.82, 3.12, 0], true);
   }
-  makeBox(roof, 0.28, 0.16, officeDepth + 0.58, makeMaterial(0x887d68, 0.84), [0, 3.92, 0], true);
+  makeBox(roof, 0.28, 0.16, officeDepth + 0.58, roofEdge, [0, 3.92, 0], true);
   for (const z of [-halfDepth - 0.16, halfDepth + 0.16]) {
     const gableShape = new THREE.Shape();
     gableShape.moveTo(-2.82, 3.08);
@@ -1577,7 +1573,7 @@ function buildGuardOffice() {
     gableShape.closePath();
     const gable = new THREE.Mesh(
       new THREE.ShapeGeometry(gableShape),
-      new THREE.MeshStandardMaterial({ color: 0x39453f, roughness: 0.72, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x627261, roughness: 0.78, side: THREE.DoubleSide }),
     );
     gable.position.z = z;
     gable.castShadow = true;
@@ -1631,6 +1627,7 @@ function buildGuardOffice() {
     rotation: 0,
     label: "Ghế bàn trực",
     type: "PHÒNG TRỰC BAN · BÀN LÀM VIỆC",
+    requiresOfficeInterior: true,
   });
 
   const bedFrame = makeMaterial(0x70543a, 0.82);
@@ -1644,6 +1641,7 @@ function buildGuardOffice() {
   sleepBeds.push({
     position: new THREE.Vector3(GUARD_OFFICE_POSITION.x - 0.25, 0, GUARD_OFFICE_POSITION.z + 0.75),
     label: "Giường nghỉ trực ban",
+    requiresOfficeInterior: true,
   });
 
   addNightLight(office, 0xffc97d, 0.5, 6, [0, 2.7, 0]);
@@ -2469,10 +2467,19 @@ function getNearbyTarget() {
   return nearest && nearestDistance < 3.9 ? { actor: nearest, distance: nearestDistance } : null;
 }
 
+function isPlayerInsideGuardOffice() {
+  if (!player) return false;
+  const localX = player.position.x - GUARD_OFFICE_POSITION.x;
+  const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
+  return Math.abs(localX) < GUARD_OFFICE_WIDTH / 2 - playerRadius
+    && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 - playerRadius;
+}
+
 function getNearbyRestSpot() {
   let nearest = null;
   let nearestDistance = Infinity;
   for (const spot of benches) {
+    if (spot.requiresOfficeInterior && !isPlayerInsideGuardOffice()) continue;
     const distance = Math.hypot(spot.position.x - player.position.x, spot.position.z - player.position.z);
     if (distance < nearestDistance && distance < 2.4) {
       nearestDistance = distance;
@@ -2480,6 +2487,7 @@ function getNearbyRestSpot() {
     }
   }
   for (const spot of sleepBeds) {
+    if (spot.requiresOfficeInterior && !isPlayerInsideGuardOffice()) continue;
     const distance = Math.hypot(spot.position.x - player.position.x, spot.position.z - player.position.z);
     if (distance < nearestDistance && distance < 2.7) {
       nearestDistance = distance;
@@ -2955,7 +2963,7 @@ function cameraUpdate() {
     const localX = player.position.x - GUARD_OFFICE_POSITION.x;
     const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
     const insideOffice = Math.abs(localX) < 2.45 && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 + 0.2;
-    const distance = sitting ? 4.2 : insideOffice ? 2.2 : 9.2;
+    const distance = sitting ? 4.2 : insideOffice ? 2.8 : 9.2;
     camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : insideOffice ? 2.25 : 4.2), player.position.z - forwardZ * distance);
     if (insideOffice) {
       camera.position.x = THREE.MathUtils.clamp(
@@ -2969,6 +2977,19 @@ function cameraUpdate() {
         GUARD_OFFICE_POSITION.z - 2.35,
         GUARD_OFFICE_POSITION.z + 2.35,
       );
+      if (Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z) < 1.6) {
+        const inwardLength = Math.hypot(localX, localZ) || 1;
+        camera.position.x = THREE.MathUtils.clamp(
+          player.position.x - localX / inwardLength * 1.6,
+          GUARD_OFFICE_POSITION.x - 2.35,
+          GUARD_OFFICE_POSITION.x + 2.35,
+        );
+        camera.position.z = THREE.MathUtils.clamp(
+          player.position.z - localZ / inwardLength * 1.6,
+          GUARD_OFFICE_POSITION.z - 2.35,
+          GUARD_OFFICE_POSITION.z + 2.35,
+        );
+      }
     }
     camera.lookAt(target);
     playerVisual.root.visible = !sitting;
