@@ -57,7 +57,7 @@ const MAX_PROFILE_AVATAR_DATA_LENGTH = 1_000_000;
 
 const shopItems = [
   { id: "hat-security", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ trực ban tiêu chuẩn", detail: "Trang bị ban đầu", price: 0, color: "#243a38" },
-  { id: "jacket-uniform", slot: "jacket", category: "Áo", icon: "▰", name: "Áo đồng phục bảo vệ", detail: "Trang bị ban đầu", price: 0, color: "#263b3b" },
+  { id: "jacket-uniform", slot: "jacket", category: "Áo", icon: "▰", name: "Áo đồng phục bảo vệ", detail: "Trang bị ban đầu", price: 0, color: "#2868a2" },
   { id: "pants-uniform", slot: "pants", category: "Quần", icon: "▤", name: "Quần đồng phục", detail: "Trang bị ban đầu", price: 0, color: "#343c37" },
   { id: "shoes-black", slot: "shoes", category: "Giày", icon: "◢", name: "Giày công tác", detail: "Trang bị ban đầu", price: 0, color: "#24211e" },
   { id: "cap-classic", slot: "hat", category: "Mũ", icon: "♟", name: "Mũ kê-pi trực ban", detail: "Form gọn, huy hiệu đồng", price: 140, color: "#243a38" },
@@ -1693,6 +1693,95 @@ function createFallbackHuman(guard = false) {
   return group;
 }
 
+function createArticulatedGuard() {
+  const group = new THREE.Group();
+  const skin = makeMaterial(0xb98261, 0.9);
+  const uniform = makeMaterial(0x2868a2, 0.78);
+  const uniformDark = makeMaterial(0x1d4e79, 0.82);
+  const trousers = makeMaterial(0x172b47, 0.88);
+  const boots = makeMaterial(0x171d24, 0.76);
+  const equipment = makeMaterial(0x18272e, 0.82);
+  const trim = makeMaterial(0xd7b969, 0.56, 0.3);
+
+  const torso = new THREE.Group();
+  torso.position.y = 1.18;
+  group.add(torso);
+  makeCylinder(torso, 0.24, 0.2, 0.55, uniform, [0, 0, 0], 8);
+  makeBox(torso, 0.54, 0.16, 0.31, uniform, [0, 0.2, 0], true);
+  makeBox(torso, 0.35, 0.2, 0.035, uniformDark, [0, -0.1, 0.128], false);
+  makeBox(torso, 0.07, 0.46, 0.035, equipment, [-0.12, 0, 0.158], false);
+  makeBox(torso, 0.07, 0.46, 0.035, equipment, [0.12, 0, 0.158], false);
+  makeBox(torso, 0.12, 0.12, 0.025, uniformDark, [0.13, 0.04, 0.166], false);
+  makeBox(torso, 0.1, 0.08, 0.025, equipment, [-0.13, -0.1, 0.166], false);
+  makeBox(torso, 0.35, 0.42, 0.18, equipment, [0, 0.02, -0.2], false);
+  makeBox(torso, 0.035, 0.42, 0.025, uniformDark, [-0.19, 0.02, 0.15], false);
+  makeBox(torso, 0.035, 0.42, 0.025, uniformDark, [0.19, 0.02, 0.15], false);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 8), skin);
+  neck.position.y = 0.34;
+  neck.castShadow = true;
+  torso.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), skin);
+  head.position.set(0, 0.55, -0.01);
+  head.castShadow = true;
+  torso.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), skin);
+  nose.position.set(0, 0.54, 0.16);
+  torso.add(nose);
+  makeBox(torso, 0.22, 0.08, 0.2, equipment, [0, 0.43, 0.015], false);
+
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.31, 0.19, 0);
+    torso.add(shoulder);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 2, 7), uniform);
+    upperArm.position.y = -0.14;
+    upperArm.castShadow = true;
+    shoulder.add(upperArm);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.29;
+    shoulder.add(elbow);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.067, 0.21, 2, 7), uniformDark);
+    forearm.position.y = -0.14;
+    forearm.castShadow = true;
+    elbow.add(forearm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.067, 7, 6), skin);
+    hand.position.y = -0.3;
+    hand.castShadow = true;
+    elbow.add(hand);
+    arms.push({ shoulder, elbow, side });
+  }
+
+  const legs = [];
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.13, 0.8, 0);
+    group.add(hip);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.25, 2, 7), trousers);
+    thigh.position.y = -0.17;
+    thigh.castShadow = true;
+    hip.add(thigh);
+    const knee = new THREE.Group();
+    knee.position.y = -0.36;
+    hip.add(knee);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.23, 2, 7), trousers);
+    shin.position.y = -0.15;
+    shin.castShadow = true;
+    knee.add(shin);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.31), boots);
+    boot.position.set(0, -0.36, 0.075);
+    boot.castShadow = true;
+    knee.add(boot);
+    legs.push({ hip, knee, side });
+  }
+
+  makeBox(group, 0.43, 0.07, 0.28, equipment, [0, 0.86, 0], false);
+  makeBox(group, 0.1, 0.09, 0.025, trim, [0.13, 1.35, 0.17], false);
+
+  return { group, torso, arms, legs };
+}
+
 function createGear(group, equipped, isGuard = true) {
   const gear = new THREE.Group();
   if (isGuard) {
@@ -1711,7 +1800,7 @@ function createGear(group, equipped, isGuard = true) {
     gear.add(badge);
 
     const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
-    const jacketColor = new THREE.Color(jacketItem?.color || "#263b3b");
+    const jacketColor = new THREE.Color(jacketItem?.color || "#2868a2");
     const jacketMaterial = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.78, metalness: 0.03, transparent: true, opacity: 0.9 });
     const vest = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.42, 0.26), jacketMaterial);
     vest.position.set(0, 1.14, -0.035);
@@ -1742,8 +1831,9 @@ function createGear(group, equipped, isGuard = true) {
 
 function createCharacterVisual(modelKey, isGuard = false) {
   const root = new THREE.Group();
-  const template = characterTemplates[modelKey];
-  const model = template ? SkeletonUtils.clone(template.scene) : createFallbackHuman(isGuard);
+  const articulatedGuard = isGuard ? createArticulatedGuard() : null;
+  const template = articulatedGuard ? null : characterTemplates[modelKey];
+  const model = articulatedGuard?.group || (template ? SkeletonUtils.clone(template.scene) : createFallbackHuman(isGuard));
   model.traverse((object) => {
     if (object.isMesh) {
       object.castShadow = true;
@@ -1777,6 +1867,7 @@ function createCharacterVisual(modelKey, isGuard = false) {
     initial?.play();
   }
   const gear = createGear(root, isGuard ? save.equipped : {}, isGuard);
+  if (articulatedGuard) gear.rotation.y = Math.PI;
   let motion = "idle";
   let motionTime = 0;
   const modelRestY = model.position.y;
@@ -1805,9 +1896,30 @@ function createCharacterVisual(modelKey, isGuard = false) {
       const running = motion === "run";
       const moving = running || motion === "walk";
       const phase = motionTime * (running ? 10 : 6);
-      model.position.y = modelRestY + (moving ? Math.abs(Math.sin(phase)) * (running ? 0.065 : 0.035) : 0);
-      model.rotation.x = moving ? (running ? 0.075 : 0.025) : 0;
-      model.rotation.z = moving ? Math.sin(phase / 2) * (running ? 0.04 : 0.022) : 0;
+      const bounce = moving ? Math.abs(Math.sin(phase * 2)) * (running ? 0.055 : 0.025) : 0;
+      model.position.y = modelRestY + bounce;
+      model.rotation.x = articulatedGuard && moving ? (running ? 0.055 : 0.018) : 0;
+      model.rotation.z = articulatedGuard && moving ? Math.sin(phase / 2) * (running ? 0.035 : 0.018) : 0;
+      if (articulatedGuard) {
+        const stride = moving ? (running ? 0.72 : 0.48) : 0.025;
+        articulatedGuard.legs.forEach(({ hip, knee }, index) => {
+          const legPhase = phase + (index ? Math.PI : 0);
+          hip.rotation.x = Math.sin(legPhase) * stride;
+          knee.rotation.x = moving ? Math.max(0, Math.sin(legPhase + 0.7)) * (running ? 0.72 : 0.36) : 0;
+        });
+        articulatedGuard.arms.forEach(({ shoulder, elbow }, index) => {
+          const armPhase = phase + (index ? 0 : Math.PI);
+          shoulder.rotation.x = Math.sin(armPhase) * stride * 0.72;
+          shoulder.rotation.z = (index ? -1 : 1) * (moving ? 0.035 : 0.015);
+          elbow.rotation.x = moving ? 0.14 + Math.max(0, Math.sin(armPhase)) * (running ? 0.5 : 0.28) : 0.08;
+        });
+        gear.position.y = bounce;
+        gear.rotation.x = model.rotation.x;
+        gear.rotation.z = model.rotation.z;
+      } else {
+        model.rotation.x = moving ? (running ? 0.075 : 0.025) : 0;
+        model.rotation.z = moving ? Math.sin(phase / 2) * (running ? 0.04 : 0.022) : 0;
+      }
     },
   };
 }
@@ -2717,7 +2829,6 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
-    ["character", "guard", "./assets/models/bao-ve-lowpoly.glb"],
     ["character", "casualMale", "./assets/models/Casual2_Male.glb"],
     ["character", "casualFemale", "./assets/models/Casual_Female.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],

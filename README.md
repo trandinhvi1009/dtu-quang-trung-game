@@ -1,6 +1,6 @@
 # Ca Trực Quang Trung
 
-Game mô phỏng 3D góc nhìn thứ nhất/thứ ba tại khuôn viên Đại học Duy Tân, cơ sở Quang Trung, Đà Nẵng. Cảnh trường, cổng hai làn, nhà xe, xe máy và đạo cụ được dựng trong Three.js; nhân vật là model 3D rigged có animation.
+Game mô phỏng 3D góc nhìn thứ nhất/thứ ba tại khuôn viên Đại học Duy Tân, cơ sở Quang Trung, Đà Nẵng. Cảnh trường, cổng hai làn, nhà xe, xe máy và đạo cụ được dựng trong Three.js. Nhân vật bảo vệ dùng model low-poly tự dựng theo hình dáng model tham khảo, có khớp tay/chân chuyển động khi đi và chạy; sinh viên dùng model 3D rigged có animation.
 
 ## Chạy game
 
