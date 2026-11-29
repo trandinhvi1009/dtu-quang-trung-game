@@ -24,6 +24,33 @@ button { font: inherit; }
 .start-screen { position: absolute; inset: 0; z-index: 20; display: grid; grid-template-rows: auto 1fr auto; gap: 30px; overflow-y: auto; padding: clamp(24px, 4vw, 58px) clamp(22px, 6vw, 88px) 25px; background: radial-gradient(ellipse at 82% 39%, rgba(178,224,112,.11), transparent 32%), linear-gradient(90deg, rgba(8, 16, 18, .94) 0%, rgba(8, 16, 18, .82) 42%, rgba(8, 16, 18, .35) 100%), linear-gradient(0deg, rgba(8, 15, 17, .72), transparent 52%); transition: opacity .45s ease, visibility .45s ease; }
 .start-screen > * { position: relative; z-index: 1; }
 .start-screen.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.shift-briefing-screen { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; overflow: auto; padding: 22px; background: radial-gradient(ellipse at 82% 18%, rgba(178,224,112,.1), transparent 34%), rgba(7,14,16,.91); backdrop-filter: blur(8px); }
+.shift-briefing-screen[hidden] { display: none; }
+.shift-briefing-card { width: min(920px, 100%); max-height: calc(100vh - 44px); overflow: auto; padding: clamp(22px, 4vw, 42px); border: 1px solid rgba(220,241,233,.18); border-radius: 20px; background: linear-gradient(145deg, rgba(24,38,40,.98), rgba(11,20,22,.98)); box-shadow: 0 28px 100px rgba(0,0,0,.5), inset 0 1px rgba(255,255,255,.06); animation: launch-enter .35s ease-out both; }
+.shift-briefing-topline, .shift-briefing-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.shift-briefing-time { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 8px "DM Mono", monospace; letter-spacing: .8px; }
+.shift-briefing-time i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+.shift-briefing-card h2 { margin: 22px 0 8px; font-size: clamp(27px, 4vw, 40px); letter-spacing: -1.2px; }
+.shift-briefing-welcome { max-width: 760px; margin: 0; color: rgba(234,240,237,.76); font-size: 13px; line-height: 1.8; }
+.shift-briefing-welcome strong { color: var(--accent); }
+.shift-briefing-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; margin-top: 24px; }
+.shift-briefing-block { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: rgba(5,12,14,.34); }
+.shift-briefing-label { margin: 0 0 14px; color: var(--accent); font: 8px "DM Mono", monospace; letter-spacing: 1.4px; }
+.shift-objectives { display: grid; gap: 13px; margin: 0; padding: 0; list-style: none; }
+.shift-objectives li { display: grid; grid-template-columns: 27px 1fr; gap: 10px; align-items: start; }
+.shift-objectives li > b { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid rgba(200,239,117,.24); border-radius: 8px; color: var(--accent); font: 8px "DM Mono", monospace; }
+.shift-objectives li > span { display: grid; gap: 4px; }
+.shift-objectives strong { font-size: 11px; font-weight: 600; }
+.shift-objectives small { color: var(--muted); font-size: 9px; line-height: 1.65; }
+.shift-controls-list { display: grid; gap: 7px; }
+.shift-controls-list > div { display: grid; grid-template-columns: minmax(84px, auto) 1fr; gap: 10px; align-items: center; min-height: 27px; color: rgba(234,240,237,.76); font-size: 9px; line-height: 1.5; }
+.shift-controls-list kbd { width: fit-content; padding: 4px 7px; border: 1px solid rgba(220,241,233,.18); border-radius: 5px; background: rgba(255,255,255,.045); color: var(--ink); font: 8px "DM Mono", monospace; white-space: nowrap; }
+.shift-mobile-hint { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; line-height: 1.6; }
+.shift-briefing-footer { justify-content: flex-end; margin-top: 22px; padding-top: 17px; border-top: 1px solid var(--line); }
+.shift-briefing-footer .button-quiet { min-height: 44px; padding: 0 14px; color: var(--muted); font-size: 9px; }
+.shift-start-button { min-width: 190px; min-height: 46px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 15px; border-radius: 8px; font-size: 10px; }
+.shift-start-button span { font-size: 17px; }
+.shift-start-button:focus-visible, .shift-briefing-footer .button-quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .start-topbar, .start-bottom { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .start-topbar { width: 100%; max-width: 1440px; margin: 0 auto; }
 .start-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(290px, .85fr); align-items: center; gap: clamp(32px, 6vw, 92px); width: min(1280px, 100%); margin: auto; }
@@ -345,6 +372,13 @@ button { font: inherit; }
   .scene-caption, .controls-hint { left: 14px; }
   .panel { right: 12px; }
 }
+@media (max-width: 680px) {
+  .shift-briefing-screen { padding: 12px; }
+  .shift-briefing-card { max-height: calc(100vh - 24px); padding: 22px 18px; }
+  .shift-briefing-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 18px; }
+  .shift-briefing-block { padding: 15px; }
+  .shift-objectives { gap: 10px; }
+}
 @media (max-width: 540px) {
   .start-screen { align-content: start; gap: 20px; padding: 18px 16px 15px; background: linear-gradient(90deg, rgba(8,17,19,.94), rgba(8,17,19,.73)), linear-gradient(0deg, rgba(8,15,17,.76), transparent 65%); }
   .start-topbar { gap: 10px; }
@@ -375,6 +409,17 @@ button { font: inherit; }
   .profile-setup-field input, .profile-setup-field select { height: 36px; }
   .profile-setup-heading strong { font-size: 10px; }
   .load-status { margin-top: 7px; font-size: 9px; }
+  .shift-briefing-topline { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .shift-briefing-card h2 { margin: 17px 0 7px; font-size: 25px; }
+  .shift-briefing-welcome { font-size: 10px; line-height: 1.7; }
+  .shift-briefing-grid { gap: 10px; margin-top: 15px; }
+  .shift-briefing-block { padding: 12px; }
+  .shift-objectives strong { font-size: 10px; }
+  .shift-objectives small, .shift-mobile-hint { font-size: 8px; }
+  .shift-controls-list > div { grid-template-columns: 85px 1fr; gap: 7px; font-size: 8px; }
+  .shift-briefing-footer { align-items: stretch; flex-direction: column-reverse; gap: 8px; margin-top: 15px; }
+  .shift-briefing-footer .button-quiet, .shift-start-button { width: 100%; justify-content: center; }
+  .shift-briefing-footer .button-quiet { min-height: 38px; }
   .start-bottom { gap: 9px; padding-top: 10px; }
   .start-footnote { gap: 6px; font-size: 7px; line-height: 1.7; }
   .start-footnote-label { width: 100%; }

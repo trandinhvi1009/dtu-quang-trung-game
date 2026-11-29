@@ -100,6 +100,50 @@
         </div>
       </section>
 
+      <section id="shift-briefing" class="shift-briefing-screen" aria-labelledby="shift-briefing-title" hidden>
+        <div class="shift-briefing-card">
+          <div class="shift-briefing-topline">
+            <span class="eyebrow">SỔ TAY NHẬN CA · QUANG TRUNG</span>
+            <span class="shift-briefing-time"><i></i> CA SÁNG · 07:30</span>
+          </div>
+          <h2 id="shift-briefing-title">Nhiệm vụ hôm nay</h2>
+          <p class="shift-briefing-welcome">Chào <strong id="briefing-player-name">bạn</strong>, bạn phụ trách an ninh cổng trường và nhà xe. Hoàn thành các việc trong ca để nhận kinh nghiệm, tiền thưởng và thăng cấp.</p>
+
+          <div class="shift-briefing-grid">
+            <section class="shift-briefing-block" aria-labelledby="briefing-objectives-title">
+              <p id="briefing-objectives-title" class="shift-briefing-label">MỤC TIÊU TRONG CA</p>
+              <ol class="shift-objectives">
+                <li><b>01</b><span><strong>Soát thẻ vào cổng</strong><small>Đi đến gần sinh viên đang chờ ở làn vào, nhấn tương tác để xác minh thẻ.</small></span></li>
+                <li><b>02</b><span><strong>Sắp xếp xe đúng ô</strong><small>Để sinh viên đưa xe vào nhà xe; khi xe chờ, đến gần và tương tác để căn xe vào vạch.</small></span></li>
+                <li><b>03</b><span><strong>Điều phối tan học</strong><small>Chọn “Bắt đầu tan học” trong thẻ nhiệm vụ. Sinh viên sẽ tự lấy xe; kiểm tra thẻ khi các bạn đến làn ra.</small></span></li>
+                <li><b>04</b><span><strong>Nhận thưởng và nâng cấp</strong><small>Hoàn thành mục tiêu để nhận XP, tiền; dùng tiền mua trang phục hoặc thuê đồng đội bảo vệ.</small></span></li>
+              </ol>
+            </section>
+
+            <section class="shift-briefing-block" aria-labelledby="briefing-controls-title">
+              <p id="briefing-controls-title" class="shift-briefing-label">ĐIỀU KHIỂN</p>
+              <div class="shift-controls-list">
+                <div><kbd data-key-hint="movement">W / A / S / D</kbd><span>Di chuyển</span></div>
+                <div><kbd>CHUỘT</kbd><span>Quan sát; nhấp vào cảnh để khóa chuột lại</span></div>
+                <div><kbd data-key-hint="sprint">SHIFT</kbd><span>Chạy nhanh</span></div>
+                <div><kbd data-key-hint="jump">SPACE</kbd><span>Nhảy</span></div>
+                <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, ngồi / đứng dậy</span></div>
+                <div><kbd data-key-hint="camera">V</kbd><span>Đổi góc nhìn thứ nhất / thứ ba</span></div>
+                <div><kbd data-key-hint="missions">J</kbd><span>Mở nhiệm vụ</span></div>
+                <div><kbd data-key-hint="shop">B</kbd><span>Mở cửa hàng</span></div>
+                <div><kbd data-key-hint="inventory">I</kbd><span>Mở tủ đồ</span></div>
+              </div>
+              <p class="shift-mobile-hint">Trên điện thoại: dùng cụm phím cảm ứng và nút tương tác trên màn hình.</p>
+            </section>
+          </div>
+
+          <div class="shift-briefing-footer">
+            <button id="briefing-back-button" type="button" class="button button-quiet">QUAY LẠI HỒ SƠ</button>
+            <button id="begin-shift-button" type="button" class="button button-primary shift-start-button">BẮT ĐẦU <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </section>
+
       <header id="hud" class="hud" aria-label="Thông tin ca trực">
         <div class="hud-brand">
           <div id="hud-avatar" class="brand-mark brand-mark-small hud-avatar" aria-label="Ảnh đại diện nhân vật">DT</div>

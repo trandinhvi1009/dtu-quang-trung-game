@@ -11,7 +11,9 @@ const GAME_SOUND_KEY = `${SAVE_KEY}-game-sounds`;
 const GAME_SOUND_VOLUME_KEY = `${SAVE_KEY}-game-sound-volume`;
 const sceneRoot = $("#scene-root");
 const startScreen = $("#start-screen");
+const shiftBriefing = $("#shift-briefing");
 const startButton = $("#start-button");
+const beginShiftButton = $("#begin-shift-button");
 const loadStatus = $("#load-status");
 const loadingError = $("#loading-error");
 const canvasMap = $("#minimap");
@@ -624,9 +626,26 @@ function startGame(event) {
   });
   saveProgress();
   updateProfileIdentity();
+  $("#briefing-player-name").textContent = save.profile.name;
+  updateKeyHintLabels();
+  startScreen.classList.add("is-hidden");
+  shiftBriefing.hidden = false;
+  beginShiftButton.focus();
+}
+
+function returnToProfile() {
+  shiftBriefing.hidden = true;
+  startScreen.classList.remove("is-hidden");
+  startButton.focus();
+}
+
+function beginShift() {
+  if (!assetsReady || running) return;
+  shiftBriefing.hidden = true;
+  pressedKeys.clear();
+  touchKeys.clear();
   running = true;
   syncBackgroundMusic();
-  startScreen.classList.add("is-hidden");
   showGameHud();
   spawnStudent();
   renderer.domElement.focus();
@@ -2852,6 +2871,7 @@ function configureControls() {
       return;
     }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
+    if (!running) return;
     pressedKeys.add(event.code);
     if (event.repeat) return;
     if (keyBindings.jump.includes(event.code)) {
@@ -2880,6 +2900,8 @@ function configureControls() {
   $("#profile-setup").addEventListener("input", updateProfileSetupState);
   $("#profile-setup").addEventListener("change", updateProfileSetupState);
   $("#profile-setup").addEventListener("submit", startGame);
+  $("#briefing-back-button").addEventListener("click", returnToProfile);
+  beginShiftButton.addEventListener("click", beginShift);
   $("#panel-backdrop").addEventListener("click", closePanel);
   $("#close-panel").addEventListener("click", closePanel);
   $("#panel-tabs").addEventListener("click", (event) => {
