@@ -1706,16 +1706,22 @@ function createArticulatedGuard() {
   const torso = new THREE.Group();
   torso.position.y = 1.18;
   group.add(torso);
-  makeCylinder(torso, 0.24, 0.2, 0.55, uniform, [0, 0, 0], 8);
-  makeBox(torso, 0.54, 0.16, 0.31, uniform, [0, 0.2, 0], true);
-  makeBox(torso, 0.35, 0.2, 0.035, uniformDark, [0, -0.1, 0.128], false);
-  makeBox(torso, 0.07, 0.46, 0.035, equipment, [-0.12, 0, 0.158], false);
-  makeBox(torso, 0.07, 0.46, 0.035, equipment, [0.12, 0, 0.158], false);
-  makeBox(torso, 0.12, 0.12, 0.025, uniformDark, [0.13, 0.04, 0.166], false);
-  makeBox(torso, 0.1, 0.08, 0.025, equipment, [-0.13, -0.1, 0.166], false);
-  makeBox(torso, 0.35, 0.42, 0.18, equipment, [0, 0.02, -0.2], false);
-  makeBox(torso, 0.035, 0.42, 0.025, uniformDark, [-0.19, 0.02, 0.15], false);
-  makeBox(torso, 0.035, 0.42, 0.025, uniformDark, [0.19, 0.02, 0.15], false);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.29, 0.24, 3, 10), uniform);
+  body.castShadow = true;
+  torso.add(body);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), uniform);
+  shoulders.scale.set(0.34, 0.22, 0.2);
+  shoulders.position.y = 0.17;
+  shoulders.castShadow = true;
+  torso.add(shoulders);
+  makeBox(torso, 0.36, 0.2, 0.035, uniformDark, [0, -0.1, 0.24], false);
+  makeBox(torso, 0.07, 0.46, 0.035, equipment, [-0.13, 0, 0.27], false);
+  makeBox(torso, 0.07, 0.46, 0.035, equipment, [0.13, 0, 0.27], false);
+  makeBox(torso, 0.12, 0.12, 0.025, uniformDark, [0.14, 0.04, 0.29], false);
+  makeBox(torso, 0.1, 0.08, 0.025, equipment, [-0.14, -0.1, 0.29], false);
+  makeBox(torso, 0.37, 0.44, 0.19, equipment, [0, 0.02, -0.23], false);
+  makeBox(torso, 0.04, 0.44, 0.025, uniformDark, [-0.22, 0.02, 0.25], false);
+  makeBox(torso, 0.04, 0.44, 0.025, uniformDark, [0.22, 0.02, 0.25], false);
 
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 8), skin);
   neck.position.y = 0.34;
@@ -1735,18 +1741,18 @@ function createArticulatedGuard() {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.31, 0.19, 0);
     torso.add(shoulder);
-    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 2, 7), uniform);
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.2, 2, 8), uniform);
     upperArm.position.y = -0.14;
     upperArm.castShadow = true;
     shoulder.add(upperArm);
     const elbow = new THREE.Group();
     elbow.position.y = -0.29;
     shoulder.add(elbow);
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.067, 0.21, 2, 7), uniformDark);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.21, 2, 8), uniformDark);
     forearm.position.y = -0.14;
     forearm.castShadow = true;
     elbow.add(forearm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.067, 7, 6), skin);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 7), skin);
     hand.position.y = -0.3;
     hand.castShadow = true;
     elbow.add(hand);
@@ -1758,18 +1764,18 @@ function createArticulatedGuard() {
     const hip = new THREE.Group();
     hip.position.set(side * 0.13, 0.8, 0);
     group.add(hip);
-    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.25, 2, 7), trousers);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.125, 0.25, 2, 8), trousers);
     thigh.position.y = -0.17;
     thigh.castShadow = true;
     hip.add(thigh);
     const knee = new THREE.Group();
     knee.position.y = -0.36;
     hip.add(knee);
-    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.23, 2, 7), trousers);
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.23, 2, 8), trousers);
     shin.position.y = -0.15;
     shin.castShadow = true;
     knee.add(shin);
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.31), boots);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.34), boots);
     boot.position.set(0, -0.36, 0.075);
     boot.castShadow = true;
     knee.add(boot);
@@ -1788,26 +1794,20 @@ function createGear(group, equipped, isGuard = true) {
     const hatItem = shopItems.find((item) => item.id === equipped.hat);
     const hatColor = new THREE.Color(hatItem?.color || "#243a38");
     const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55, metalness: 0.12 });
-    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.055, 24), hatMat);
-    hatBrim.position.set(0, 1.7, -0.02);
-    gear.add(hatBrim);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hatMat);
-    cap.scale.set(1, 0.64, 1);
-    cap.position.set(0, 1.77, 0);
-    gear.add(cap);
-    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.055, 12), makeMaterial(0xe0bb70, 0.45, 0.42));
-    badge.position.set(0, 1.75, -0.235);
-    gear.add(badge);
+    makeBox(gear, 0.34, 0.055, 0.27, hatMat, [0, 1.9, 0], false);
+    makeBox(gear, 0.36, 0.035, 0.14, hatMat, [0, 1.86, -0.15], false);
+    makeBox(gear, 0.07, 0.045, 0.018, makeMaterial(0xe0bb70, 0.45, 0.42), [0, 1.9, -0.145], false);
 
     const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
     const jacketColor = new THREE.Color(jacketItem?.color || "#2868a2");
     const jacketMaterial = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.78, metalness: 0.03, transparent: true, opacity: 0.9 });
-    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.42, 0.26), jacketMaterial);
-    vest.position.set(0, 1.14, -0.035);
+    const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.02, 3, 10), jacketMaterial);
+    vest.scale.z = 0.76;
+    vest.position.set(0, 1.14, -0.25);
     gear.add(vest);
     const stripeMaterial = makeMaterial(0xd5c083, 0.65, 0.12);
-    makeBox(gear, 0.38, 0.025, 0.012, stripeMaterial, [0, 1.15, -0.171], false);
-    makeBox(gear, 0.1, 0.08, 0.02, makeMaterial(0xc7a767, 0.5, 0.4), [0.12, 1.3, -0.174], false);
+    makeBox(gear, 0.38, 0.025, 0.012, stripeMaterial, [0, 1.15, -0.39], false);
+    makeBox(gear, 0.1, 0.08, 0.02, makeMaterial(0xc7a767, 0.5, 0.4), [0.12, 1.3, -0.39], false);
     makeBox(gear, 0.48, 0.055, 0.29, makeMaterial(0x252b28, 0.72, 0.18), [0, 0.88, 0], false);
   }
   const pantsItem = shopItems.find((item) => item.id === equipped.pants);
@@ -1867,7 +1867,10 @@ function createCharacterVisual(modelKey, isGuard = false) {
     initial?.play();
   }
   const gear = createGear(root, isGuard ? save.equipped : {}, isGuard);
-  if (articulatedGuard) gear.rotation.y = Math.PI;
+  if (articulatedGuard) {
+    gear.rotation.y = Math.PI;
+    root.scale.set(1.12, 1.05, 1.12);
+  }
   let motion = "idle";
   let motionTime = 0;
   const modelRestY = model.position.y;
@@ -1933,6 +1936,7 @@ function applyPlayerGear() {
     seatedGear?.parent?.remove(seatedGear);
     if (seatedGear) disposeObjectResources(seatedGear);
     seatedGear = createGear(seatedVisual, save.equipped, true);
+    seatedGear.position.y = -0.14;
   }
 }
 
@@ -2464,6 +2468,7 @@ function createPlayer() {
   playerVisual.root.rotation.y = Math.PI;
   seatedVisual = createSeatedGuardVisual();
   seatedGear = createGear(seatedVisual, save.equipped, true);
+  seatedGear.position.y = -0.14;
   seatedVisual.visible = false;
   scene.add(seatedVisual);
 }
