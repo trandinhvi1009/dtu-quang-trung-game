@@ -4,6 +4,7 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 const $ = (selector) => document.querySelector(selector);
 const SAVE_KEY = "dtu-quang-trung-save";
+const KEY_BINDINGS_KEY = `${SAVE_KEY}-key-bindings`;
 const sceneRoot = $("#scene-root");
 const startScreen = $("#start-screen");
 const startButton = $("#start-button");
@@ -26,6 +27,10 @@ const WORLD = {
 };
 
 const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
+const PLAYER_HEIGHT = 1.85;
+const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
+const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
+const MAX_JUMPABLE_OBSTACLE_SPAN = 5.5;
 
 const ranks = [
   "BẢO VỆ TẬP SỰ",
@@ -70,6 +75,144 @@ const defaultSave = {
   equipped: { hat: "hat-security", jacket: "jacket-uniform", pants: "pants-uniform", shoes: "shoes-black", accessory: "" },
   employees: 0,
 };
+
+const KEY_BINDING_SECTIONS = [
+  {
+    title: "DI CHUYỂN",
+    actions: [
+      { id: "forward", label: "Tiến lên" },
+      { id: "back", label: "Lùi lại" },
+      { id: "left", label: "Sang trái" },
+      { id: "right", label: "Sang phải" },
+    ],
+  },
+  {
+    title: "THAO TÁC",
+    actions: [
+      { id: "sprint", label: "Chạy nhanh" },
+      { id: "jump", label: "Nhảy" },
+      { id: "interact", label: "Tương tác" },
+      { id: "camera", label: "Đổi góc nhìn" },
+      { id: "missions", label: "Mở nhiệm vụ" },
+      { id: "shop", label: "Mở cửa hàng" },
+      { id: "inventory", label: "Mở tủ đồ" },
+    ],
+  },
+];
+
+const KEY_BINDING_ACTIONS = KEY_BINDING_SECTIONS.flatMap((section) => section.actions);
+
+const DEFAULT_KEY_BINDINGS = {
+  forward: ["KeyW", "ArrowUp"],
+  back: ["KeyS", "ArrowDown"],
+  left: ["KeyA", "ArrowLeft"],
+  right: ["KeyD", "ArrowRight"],
+  sprint: ["ShiftLeft", "ShiftRight"],
+  jump: ["Space"],
+  interact: ["KeyE"],
+  camera: ["KeyV"],
+  missions: ["KeyJ"],
+  shop: ["KeyB"],
+  inventory: ["KeyI"],
+};
+
+const KEY_CODE_LABELS = {
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Space: "SPACE",
+  ShiftLeft: "SHIFT",
+  ShiftRight: "SHIFT",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+};
+
+function defaultKeyBindings() {
+  return Object.fromEntries(Object.entries(DEFAULT_KEY_BINDINGS).map(([action, codes]) => [action, [...codes]]));
+}
+
+function isRebindableKeyCode(code) {
+  return /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|ShiftLeft|ShiftRight|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Numpad([0-9]|Add|Subtract|Multiply|Divide|Decimal))$/.test(code);
+}
+
+function readKeyBindings() {
+  try {
+    const raw = localStorage.getItem(KEY_BINDINGS_KEY);
+    if (!raw) return defaultKeyBindings();
+    const loaded = JSON.parse(raw);
+    if (!loaded || typeof loaded !== "object" || Array.isArray(loaded)) {
+      throw new TypeError("Dữ liệu phím điều khiển không đúng định dạng.");
+    }
+
+    const bindings = {};
+    const assignedCodes = new Set();
+    for (const { id } of KEY_BINDING_ACTIONS) {
+      const codes = loaded[id];
+      if (!Array.isArray(codes) || codes.length < 1 || codes.length > 2
+        || new Set(codes).size !== codes.length
+        || codes.some((code) => typeof code !== "string" || !isRebindableKeyCode(code))
+        || (id !== "sprint" && codes.some((code) => code === "ShiftLeft" || code === "ShiftRight"))
+        || codes.some((code) => assignedCodes.has(code))) {
+        return defaultKeyBindings();
+      }
+      bindings[id] = [...codes];
+      codes.forEach((code) => assignedCodes.add(code));
+    }
+    return bindings;
+  } catch (error) {
+    console.warn("Không thể đọc phím điều khiển đã lưu; dùng phím mặc định.", error);
+    return defaultKeyBindings();
+  }
+}
+
+let keyBindings = readKeyBindings();
+
+function formatKeyCode(code) {
+  if (KEY_CODE_LABELS[code]) return KEY_CODE_LABELS[code];
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Numpad")) return `NUM ${code.slice(6)}`;
+  return code;
+}
+
+function getKeyBindingLabel(actionId) {
+  return [...new Set(keyBindings[actionId].map(formatKeyCode))].join(" / ");
+}
+
+function saveKeyBindings() {
+  try {
+    localStorage.setItem(KEY_BINDINGS_KEY, JSON.stringify(keyBindings));
+    return true;
+  } catch (error) {
+    console.error("Không thể lưu phím điều khiển.", error);
+    return false;
+  }
+}
+
+function updateKeyHintLabels() {
+  document.querySelectorAll("[data-key-hint]").forEach((element) => {
+    const actionId = element.dataset.keyHint;
+    const label = actionId === "movement"
+      ? ["forward", "left", "back", "right"].map((id) => formatKeyCode(keyBindings[id][0])).join(" / ")
+      : getKeyBindingLabel(actionId);
+    element.textContent = label;
+  });
+  document.querySelectorAll("[data-hotkey]").forEach((button) => {
+    const actionId = button.dataset.hotkey;
+    const label = { missions: "Nhiệm vụ", shop: "Cửa hàng", inventory: "Tủ đồ" }[actionId];
+    if (label) button.title = `${label} (${getKeyBindingLabel(actionId)})`;
+  });
+}
 
 function readSave() {
   try {
@@ -136,6 +279,7 @@ let seatedGear;
 let pointerLocked = false;
 let running = false;
 let currentPanel = "";
+let pendingKeyBinding = "";
 let sitting = false;
 let activeBench = null;
 let toastTimer = 0;
@@ -150,6 +294,7 @@ let nextStudentId = 1;
 let nextBikeSlot = 0;
 let assetWarningCount = 0;
 const pressedKeys = new Set();
+const capturedKeyCodes = new Set();
 const touchKeys = new Set();
 const students = [];
 const employees = [];
@@ -327,13 +472,26 @@ function renderPanel(kind) {
   $("#panel-title").textContent = selected[1];
   $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
   $("#panel-tabs").hidden = kind === "settings";
-  $("#panel-footer-label").textContent = kind === "settings" ? "CÀI ĐẶT SẼ ĐƯỢC MỞ RỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
+  $("#panel-footer-label").textContent = kind === "settings" ? "PHÍM ĐƯỢC LƯU TỰ ĐỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
   $("#panel-tabs").querySelectorAll("[data-panel-tab]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.panelTab === kind));
   if (kind === "shop") content.innerHTML = renderShop();
   else if (kind === "inventory") content.innerHTML = renderInventory();
   else if (kind === "settings") renderSettings();
   else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; BẮT ĐẦU TAN HỌC · GỌI SINH VIÊN LẤY XE</button>
-    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Đi bộ đến gần và nhấn E để xử lý từng lượt.</p></div>`;
+    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
+}
+
+function renderKeyBindingSection(section) {
+  return `<section class="keybind-section">
+    <p class="section-label">${section.title}</p>
+    ${section.actions.map(({ id, label }) => {
+      const listening = pendingKeyBinding === id;
+      return `<div class="keybind-row">
+        <span>${label}</span>
+        <button type="button" class="keybind-button${listening ? " is-listening" : ""}" data-action="rebind-key" data-key-action="${id}" aria-label="Đổi phím ${label}; hiện tại ${getKeyBindingLabel(id)}">${listening ? "NHẤN PHÍM…" : getKeyBindingLabel(id)}</button>
+      </div>`;
+    }).join("")}
+  </section>`;
 }
 
 function renderSettings(confirmingReset = false) {
@@ -350,16 +508,63 @@ function renderSettings(confirmingReset = false) {
     </div>`;
     return;
   }
-  content.innerHTML = `<article class="settings-card">
-    <div class="settings-icon">⚙</div>
-    <div class="settings-copy"><strong>Tùy chỉnh trò chơi</strong>
-      <p>Các tùy chọn khác sẽ được bổ sung tại đây trong những bản cập nhật sau.</p></div>
-  </article>
+  const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
+  content.innerHTML = `<section class="settings-keybindings">
+    <div class="keybind-intro">
+      <strong>Phím di chuyển</strong>
+      <p>Chọn một phím để đổi, sau đó nhấn phím mới. Mỗi phím chỉ gán cho một chức năng; nhấn Esc để hủy.</p>
+    </div>
+    ${KEY_BINDING_SECTIONS.map(renderKeyBindingSection).join("")}
+    ${pendingAction ? `<p class="keybind-capture-hint" role="status">Đang chờ phím cho “${pendingAction.label}”. Nhấn Esc để hủy.</p>` : ""}
+    <button type="button" class="keybind-reset" data-action="reset-keybindings">KHÔI PHỤC PHÍM MẶC ĐỊNH</button>
+  </section>
   <article class="settings-card settings-card-danger">
     <div class="settings-copy"><strong>Chơi lại từ đầu</strong>
       <p>Đặt lại cấp độ, kinh nghiệm, tiền, nhiệm vụ, nhân viên và vật phẩm về trạng thái ban đầu.</p></div>
     <button class="button button-danger" data-action="reset-progress">ĐẶT LẠI TIẾN TRÌNH</button>
-  </article>`;
+  </article>
+  `;
+}
+
+function captureKeyBinding(event) {
+  if (event.code === "Escape") {
+    pendingKeyBinding = "";
+    renderSettings();
+    showToast("Đã hủy đổi phím.");
+    return;
+  }
+  if (!isRebindableKeyCode(event.code)) {
+    showToast("Phím này dành riêng cho trình duyệt. Hãy chọn phím khác.", "warn");
+    return;
+  }
+  if ((event.code === "ShiftLeft" || event.code === "ShiftRight") && pendingKeyBinding !== "sprint") {
+    showToast("Phím Shift chỉ có thể gán cho chức năng chạy nhanh.", "warn");
+    return;
+  }
+  const conflict = KEY_BINDING_ACTIONS.find(({ id }) => id !== pendingKeyBinding && keyBindings[id].includes(event.code));
+  if (conflict) {
+    showToast(`${formatKeyCode(event.code)} đang được dùng cho chức năng “${conflict.label}”.`, "warn");
+    return;
+  }
+
+  const actionId = pendingKeyBinding;
+  keyBindings[actionId] = [event.code];
+  pendingKeyBinding = "";
+  const saved = saveKeyBindings();
+  updateKeyHintLabels();
+  renderSettings();
+  showToast(saved
+    ? `Đã đổi phím ${KEY_BINDING_ACTIONS.find(({ id }) => id === actionId).label} thành ${formatKeyCode(event.code)}.`
+    : "Đã đổi phím trong phiên này nhưng không lưu được cài đặt.", saved ? undefined : "warn");
+}
+
+function resetKeyBindings() {
+  pendingKeyBinding = "";
+  keyBindings = defaultKeyBindings();
+  const saved = saveKeyBindings();
+  updateKeyHintLabels();
+  renderSettings();
+  showToast(saved ? "Đã khôi phục phím điều khiển mặc định." : "Đã khôi phục phím cho phiên này nhưng không lưu được cài đặt.", saved ? undefined : "warn");
 }
 
 function resetProgress() {
@@ -426,42 +631,84 @@ function disposeObjectResources(root) {
   });
 }
 
-function addPlayerCircleCollider(x, z, radius) {
-  playerColliders.push({ kind: "circle", x, z, radius });
+function addPlayerCircleCollider(x, z, radius, maxY) {
+  playerColliders.push({
+    kind: "circle",
+    x,
+    z,
+    radius,
+    minY: 0,
+    maxY,
+    jumpable: maxY <= MAX_JUMPABLE_OBSTACLE_HEIGHT && radius * 2 <= MAX_JUMPABLE_OBSTACLE_WIDTH,
+  });
 }
 
 function buildPlayerColliders() {
   scene.updateMatrixWorld(true);
   for (const object of blockingObjects) {
     const bounds = new THREE.Box3().setFromObject(object);
-    if (!bounds.isEmpty() && bounds.min.y < 2.0) {
+    if (!bounds.isEmpty()) {
+      const width = bounds.max.x - bounds.min.x;
+      const depth = bounds.max.z - bounds.min.z;
       playerColliders.push({
         kind: "box",
         minX: bounds.min.x,
         maxX: bounds.max.x,
+        minY: bounds.min.y,
+        maxY: bounds.max.y,
         minZ: bounds.min.z,
         maxZ: bounds.max.z,
+        jumpable: bounds.min.y <= 0.15
+          && bounds.max.y <= MAX_JUMPABLE_OBSTACLE_HEIGHT
+          && Math.min(width, depth) <= MAX_JUMPABLE_OBSTACLE_WIDTH
+          && Math.max(width, depth) <= MAX_JUMPABLE_OBSTACLE_SPAN,
       });
     }
   }
 }
 
-function canPlayerOccupy(x, z) {
+function overlapsPlayerCollider(x, z, collider) {
+  if (collider.kind === "circle") {
+    const combinedRadius = playerRadius + collider.radius;
+    const dx = x - collider.x;
+    const dz = z - collider.z;
+    return dx * dx + dz * dz < combinedRadius * combinedRadius;
+  }
+  const closestX = THREE.MathUtils.clamp(x, collider.minX, collider.maxX);
+  const closestZ = THREE.MathUtils.clamp(z, collider.minZ, collider.maxZ);
+  const dx = x - closestX;
+  const dz = z - closestZ;
+  return dx * dx + dz * dz < playerRadius * playerRadius;
+}
+
+function containsPlayerCenter(x, z, collider) {
+  if (collider.kind === "circle") {
+    const dx = x - collider.x;
+    const dz = z - collider.z;
+    return dx * dx + dz * dz <= collider.radius * collider.radius;
+  }
+  return x >= collider.minX && x <= collider.maxX && z >= collider.minZ && z <= collider.maxZ;
+}
+
+function canPlayerOccupy(x, z, playerY = 0) {
   for (const collider of playerColliders) {
-    if (collider.kind === "circle") {
-      const combinedRadius = playerRadius + collider.radius;
-      const dx = x - collider.x;
-      const dz = z - collider.z;
-      if (dx * dx + dz * dz < combinedRadius * combinedRadius) return false;
-      continue;
-    }
-    const closestX = THREE.MathUtils.clamp(x, collider.minX, collider.maxX);
-    const closestZ = THREE.MathUtils.clamp(z, collider.minZ, collider.maxZ);
-    const dx = x - closestX;
-    const dz = z - closestZ;
-    if (dx * dx + dz * dz < playerRadius * playerRadius) return false;
+    if (!overlapsPlayerCollider(x, z, collider)) continue;
+    // Allow walking beneath overhead structures (e.g., gate header beams).
+    if (collider.minY !== undefined && playerY + PLAYER_HEIGHT <= collider.minY) continue;
+    if (collider.jumpable && playerY >= collider.maxY - 0.02) continue;
+    return false;
   }
   return true;
+}
+
+function getPlayerSupportHeight(x, z) {
+  let supportHeight = 0;
+  for (const collider of playerColliders) {
+    if (collider.jumpable && containsPlayerCenter(x, z, collider)) {
+      supportHeight = Math.max(supportHeight, collider.maxY);
+    }
+  }
+  return supportHeight;
 }
 
 function makeCylinder(parent, top, bottom, height, material, position, segments = 16) {
@@ -559,35 +806,13 @@ function makeCampusNameTexture() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  return texture;
-}
-
-function makeCampusEmblemTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const context = canvas.getContext("2d");
-  context.strokeStyle = "#443d33";
-  context.lineWidth = 10;
-  context.lineCap = "round";
-  context.lineJoin = "round";
-  context.strokeRect(24, 24, 208, 208);
-  context.lineWidth = 6;
-  context.strokeRect(38, 38, 180, 180);
-  context.lineWidth = 13;
-  context.beginPath();
-  context.moveTo(68, 188);
-  context.bezierCurveTo(67, 151, 92, 123, 126, 128);
-  context.bezierCurveTo(158, 133, 188, 108, 188, 68);
-  context.moveTo(68, 68);
-  context.bezierCurveTo(68, 105, 94, 132, 128, 128);
-  context.bezierCurveTo(161, 124, 188, 150, 188, 188);
-  context.stroke();
-  context.beginPath();
-  context.arc(128, 128, 18, 0, Math.PI * 2);
-  context.stroke();
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  const logo = new Image();
+  logo.onload = () => {
+    context.drawImage(logo, 66, 23, 220, 194);
+    texture.needsUpdate = true;
+  };
+  logo.onerror = () => console.error("Không tải được logo Đại học Duy Tân.", logo.src);
+  logo.src = new URL("../assets/dtu-logo.png", import.meta.url).href;
   return texture;
 }
 
@@ -636,28 +861,21 @@ function buildStonePerimeter() {
 
 function buildCampusNameWall() {
   const stone = makeMaterial(0xc8bc9e, 0.9);
-  const trim = makeMaterial(0xd8ceb7, 0.82);
-  const dark = makeMaterial(0x413b32, 0.64, 0.24);
   makeBox(scene, 18, 4.4, 1, stone, [-26, 2.2, -21], true, true);
-  const name = new THREE.Mesh(
-    new THREE.PlaneGeometry(14.7, 2.94),
-    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82, side: THREE.DoubleSide }),
-  );
-  name.position.set(-25.4, 2.2, -21.53);
-  name.rotation.y = Math.PI;
-  scene.add(name);
-  makeBox(scene, 2.3, 2.3, 0.16, dark, [-33.25, 2.2, -21.53], true);
-  makeBox(scene, 1.98, 1.98, 0.06, stone, [-33.25, 2.2, -21.65], false);
-  const emblem = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.7, 1.7),
-    new THREE.MeshStandardMaterial({ map: makeCampusEmblemTexture(), transparent: true, roughness: 0.72, side: THREE.DoubleSide }),
-  );
-  emblem.position.set(-33.25, 2.2, -21.77);
-  emblem.rotation.y = Math.PI;
-  scene.add(emblem);
+  const nameTexture = makeCampusNameTexture();
+  const nameMaterial = new THREE.MeshStandardMaterial({ map: nameTexture, roughness: 0.82, side: THREE.DoubleSide });
+  for (const face of [
+    { z: -21.53, rotation: Math.PI },
+    { z: -20.47, rotation: 0 },
+  ]) {
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(14.7, 2.94), nameMaterial);
+    name.position.set(-25.4, 2.2, face.z);
+    name.rotation.y = face.rotation;
+    scene.add(name);
+  }
 }
 
-function addCampusNamePlaque(parent, stoneMaterial, trimMaterial, darkMaterial) {
+function addCampusNamePlaque(parent, stoneMaterial) {
   makeBox(parent, 28, 4.75, 0.42, stoneMaterial, [0, 8.1, -8.73], true);
   const plaque = new THREE.Mesh(
     new THREE.PlaneGeometry(23.4, 4.68),
@@ -666,19 +884,9 @@ function addCampusNamePlaque(parent, stoneMaterial, trimMaterial, darkMaterial) 
   plaque.position.set(1.4, 8.1, -8.96);
   plaque.rotation.y = Math.PI;
   parent.add(plaque);
-
-  makeBox(parent, 2.45, 2.45, 0.2, darkMaterial, [-12.4, 8.1, -8.92], true);
-  makeBox(parent, 2.12, 2.12, 0.06, stoneMaterial, [-12.4, 8.1, -9.055], false);
-  const emblem = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.82, 1.82),
-    new THREE.MeshStandardMaterial({ map: makeCampusEmblemTexture(), transparent: true, roughness: 0.72, side: THREE.DoubleSide }),
-  );
-  emblem.position.set(-12.4, 8.1, -9.2);
-  emblem.rotation.y = Math.PI;
-  parent.add(emblem);
 }
 
-function addSign(parent, text, subtitle, width, position, background, reverseOffset = 0.018) {
+function addSign(parent, text, subtitle, width, position, background) {
   const geometry = new THREE.PlaneGeometry(width, width * 0.25);
   const material = new THREE.MeshStandardMaterial({ map: makeSignTexture([text, subtitle], background), roughness: 0.72, metalness: 0.08 });
   const sign = new THREE.Mesh(geometry, material);
@@ -686,7 +894,7 @@ function addSign(parent, text, subtitle, width, position, background, reverseOff
   sign.rotation.y = Math.PI;
   parent.add(sign);
   const reverseSign = new THREE.Mesh(geometry, material);
-  reverseSign.position.set(position[0], position[1], position[2] + reverseOffset);
+  reverseSign.position.set(position[0], position[1], position[2] + 0.018);
   parent.add(reverseSign);
   return sign;
 }
@@ -784,37 +992,50 @@ function buildFrontGate() {
   const stone = makeMaterial(0xc4b79e, 0.9);
   const gold = makeMaterial(0xc8a76a, 0.5, 0.55);
   const wall = makeMaterial(0xb3aa94, 0.94);
-  for (const x of [-15, -10.6, -1.6, 1.6, 10.6, 15]) {
-    const outer = Math.abs(x) === 15;
-    const pillarWidth = outer ? 0.72 : 0.45;
-    const pillarDepth = outer ? 0.72 : 0.6;
-    const trimWidth = outer ? 0.86 : 0.59;
-    const trimDepth = outer ? 0.86 : 0.76;
-    makeBox(scene, pillarWidth, 4.8, pillarDepth, stone, [x, 2.4, WORLD.entryGateZ], true, true);
-    makeBox(scene, trimWidth, 0.24, trimDepth, gold, [x, 4.92, WORLD.entryGateZ], true);
-    makeBox(scene, trimWidth, 0.24, trimDepth, gold, [x, 0.16, WORLD.entryGateZ], false);
+  const piers = [-15, -8.5, -1.2, 1.2, 8.5, 15];
+  for (const x of piers) {
+    const outer = Math.abs(x) > 10;
+    const width = outer ? 1.35 : 0.88;
+    const height = outer ? 7.4 : 7;
+    makeBox(scene, width, height, 1.25, stone, [x, height / 2, WORLD.entryGateZ], true, true);
+    makeBox(scene, width + 0.22, 0.32, 1.48, gold, [x, 0.16, WORLD.entryGateZ], false);
+    makeBox(scene, width + 0.22, 0.2, 1.48, gold, [x, height - 0.1, WORLD.entryGateZ], false);
+    makeBox(scene, width + 0.32, 0.22, 1.58, stone, [x, height + 0.08, WORLD.entryGateZ], false);
+    makeBox(scene, 0.1, height - 0.8, 0.06, gold, [x, height / 2, WORLD.entryGateZ - 0.66], false);
   }
-  // Overhead gate beams stay well above ground height and never block players walking beneath.
-  makeBox(scene, 9.0, 1.35, 0.42, wall, [-6.1, 4.12, WORLD.entryGateZ], true, false);
-  makeBox(scene, 9.0, 1.35, 0.42, wall, [6.1, 4.12, WORLD.entryGateZ], true, false);
-  makeBox(scene, 4.4, 0.7, 0.42, wall, [-12.8, 4.45, WORLD.entryGateZ], true, false);
-  makeBox(scene, 4.4, 0.7, 0.42, wall, [12.8, 4.45, WORLD.entryGateZ], true, false);
-  makeBox(scene, 3.2, 0.7, 0.42, wall, [0, 4.45, WORLD.entryGateZ], true, false);
-  makeBox(scene, 31.0, 0.28, 0.48, charcoal, [0, 5.18, WORLD.entryGateZ], true, false);
-  makeBox(scene, 31.0, 0.18, 0.56, gold, [0, 5.01, WORLD.entryGateZ], false, false);
 
-  addSign(scene, "CỔNG VÀO", "ENTRY  ·  SINH VIÊN", 4.1, [WORLD.entryLaneX, 4.12, WORLD.entryGateZ - 0.24], "#173a36", 0.48);
-  addSign(scene, "CỔNG RA", "EXIT  ·  TAN HỌC", 4.1, [WORLD.exitLaneX, 4.12, WORLD.entryGateZ - 0.24], "#443a30", 0.48);
+  makeBox(scene, 6.5, 2.8, 1.05, wall, [-11.75, 1.4, WORLD.entryGateZ], true, true);
+  makeBox(scene, 6.5, 2.8, 1.05, wall, [11.75, 1.4, WORLD.entryGateZ], true, true);
+  // Overhead gate header sits high above ground and must not block passage underneath.
+  makeBox(scene, 30, 1.2, 1.4, charcoal, [0, 6.6, WORLD.entryGateZ], true, false);
+  makeBox(scene, 30.1, 0.12, 1.5, gold, [0, 6, WORLD.entryGateZ - 0.02], false);
+  makeBox(scene, 30.1, 0.12, 1.5, gold, [0, 7.18, WORLD.entryGateZ - 0.02], false);
 
-  // Low side rails leave the marked entrance and exit lanes open.
-  for (const side of [-1, 1]) {
-    const rail = makeMaterial(side < 0 ? 0x42624f : 0x5d5547, 0.68, 0.2);
-    for (let index = 0; index < 10; index += 1) {
-      const z = WORLD.entryGateZ + index * 4.54;
-      const x = side * 13.6;
-      makeBox(scene, 0.14, 1.1, 0.15, charcoal, [x, 0.55, z], false, true);
-      if (index < 9) makeBox(scene, 0.15, 0.14, 4.54, rail, [x, 0.88, z + 2.27], false, true);
-    }
+  const gateNameMaterial = new THREE.MeshStandardMaterial({
+    map: makeCampusNameTexture(),
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  for (const face of [
+    { z: WORLD.entryGateZ - 0.72, rotation: Math.PI },
+    { z: WORLD.entryGateZ + 0.72, rotation: 0 },
+  ]) {
+    const name = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.6), gateNameMaterial);
+    name.position.set(0, 6.6, face.z);
+    name.rotation.y = face.rotation;
+    scene.add(name);
+  }
+
+  addSign(scene, "CỔNG VÀO", "SINH VIÊN · CHECK IN", 4.8, [WORLD.entryLaneX, 4.3, WORLD.entryGateZ - 0.74], "#173a36");
+  addSign(scene, "CỔNG RA", "TAN HỌC · CHECK OUT", 4.8, [WORLD.exitLaneX, 4.3, WORLD.entryGateZ - 0.74], "#443a30");
+
+  // Keep the approach divider clear while the security office sits beside the entry lane.
+  const rail = makeMaterial(0x42624f, 0.68, 0.2);
+  for (let index = 0; index < 10; index += 1) {
+    const z = WORLD.entryGateZ + index * 4.54;
+    const x = -13.6;
+    makeBox(scene, 0.14, 1.1, 0.15, charcoal, [x, 0.55, z], false, true);
+    if (index < 9) makeBox(scene, 0.15, 0.14, 4.54, rail, [x, 0.88, z + 2.27], false, true);
   }
 
   for (const lane of [
@@ -822,22 +1043,27 @@ function buildFrontGate() {
     { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
   ]) {
     const kioskMaterial = makeMaterial(0x344442, 0.54, 0.24);
-    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, WORLD.entryGateZ + 0.7], true, true);
-    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, WORLD.entryGateZ + 0.7], true, true);
+    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 0.52, WORLD.entryGateZ + 1.05], true, true);
+    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.09, WORLD.entryGateZ + 1.05], true, true);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshStandardMaterial({ color: lane.color, emissive: lane.color, emissiveIntensity: 0.6 }));
-    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, WORLD.entryGateZ + 0.7);
+    lamp.position.set(lane.x + (lane.x < 0 ? 2.55 : -2.55), 1.24, WORLD.entryGateZ + 1.05);
     scene.add(lamp);
-    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, WORLD.entryGateZ - 0.8], false);
+    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, WORLD.entryGateZ - 1.0], false);
   }
 
   const booth = new THREE.Group();
   scene.add(booth);
-  makeBox(booth, 3.5, 2.9, 3.1, makeMaterial(0xe3dfd1), [0, 1.45, 0], true, true);
-  makeBox(booth, 3.8, 0.22, 3.35, makeMaterial(0x29443e), [0, 3.01, 0], true);
-  makeBox(booth, 1.1, 1.45, 0.08, makeMaterial(0x395b59, 0.36, 0.08), [-1.12, 1.9, -1.57], false);
-  makeBox(booth, 0.08, 1.45, 0.08, makeMaterial(0xede8d5), [-1.12, 1.9, -1.63], false);
-  makeBox(booth, 1.15, 1.3, 0.08, makeMaterial(0x42635f, 0.32, 0.1), [0.58, 2, -1.57], false);
-  booth.position.set(0, 0, -12.2);
+  const boothWall = makeMaterial(0xe3dfd1);
+  const boothGlass = new THREE.MeshStandardMaterial({ color: 0x395b59, roughness: 0.28, metalness: 0.12 });
+  makeBox(booth, 3.5, 2.9, 3.1, boothWall, [0, 1.45, 0], true, true);
+  makeBox(booth, 3.85, 0.24, 3.45, makeMaterial(0x29443e), [0, 3.02, 0], true);
+  makeBox(booth, 3.68, 0.16, 3.28, gold, [0, 0.08, 0], false);
+  makeBox(booth, 1.1, 1.45, 0.08, boothGlass, [-1.12, 1.9, -1.57], false);
+  makeBox(booth, 0.08, 1.55, 0.08, makeMaterial(0xede8d5), [-1.12, 1.9, -1.63], false);
+  makeBox(booth, 1.15, 1.3, 0.08, boothGlass, [0.58, 2, -1.57], false);
+  makeBox(booth, 0.9, 1.5, 0.08, boothGlass, [1.73, 1.9, -0.15], false);
+  booth.position.set(-10.7, 0, -12.2);
+  booth.rotation.y = -Math.PI / 2;
   addSign(booth, "TRỰC BAN", "AN NINH KHUÔN VIÊN", 2.8, [0, 2.56, -1.7], "#25403b");
 }
 
@@ -888,7 +1114,7 @@ function buildSchoolBuilding() {
   }
   tower.position.set(0, 0, 0);
 
-  addCampusNamePlaque(building, warmStone, trim, frame);
+  addCampusNamePlaque(building, warmStone);
   for (let index = 0; index < 7; index += 1) {
     makeBox(building, 0.72, 5.4, 0.7, warmStone, [-11 + index * 3.67, 2.7, -8.8], true);
   }
@@ -974,7 +1200,7 @@ function createTree(x, z, scale = 1) {
   tree.position.set(x, 0, z);
   tree.scale.setScalar(scale);
   scene.add(tree);
-  addPlayerCircleCollider(x, z, 0.42 * scale);
+  addPlayerCircleCollider(x, z, 0.42 * scale, 4.8 * scale);
 }
 
 function buildLandscaping() {
@@ -1001,7 +1227,6 @@ function buildLandscaping() {
   for (const [x, z, scale] of [
     [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [29, 0, 1.1], [-29, 5, 1.2],
     [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 21, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
-    [-26, -28, 1.1], [26, -28, 1.3],
     [-29, -4, 1.05], [29, -2, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
   ]) createTree(x, z, scale);
 
@@ -1057,7 +1282,7 @@ function buildCampusDetails() {
   const pole = makeMaterial(0x56635d, 0.46, 0.45);
   for (const [x, z] of [[-24, -13], [24, -13], [-25, 19], [25, 20], [-13, 32], [13, 32]]) {
     makeCylinder(scene, 0.055, 0.07, 6.2, pole, [x, 3.1, z], 10);
-    addPlayerCircleCollider(x, z, 0.14);
+    addPlayerCircleCollider(x, z, 0.14, 6.3);
     const head = makeBox(scene, 0.6, 0.13, 0.26, white, [x, 6.15, z], false);
     head.rotation.z = -0.1;
   }
@@ -1506,7 +1731,7 @@ function sitOnBench(bench) {
   seatedVisual.position.copy(player.position);
   seatedVisual.rotation.y = bench.rotation;
   cameraUpdate();
-  showToast("Bạn đang ngồi nghỉ trên ghế gỗ. Nhấn E để đứng dậy.");
+  showToast(`Bạn đang ngồi nghỉ trên ghế gỗ. Nhấn ${getKeyBindingLabel("interact")} để đứng dậy.`);
 }
 
 function standFromBench() {
@@ -1529,7 +1754,7 @@ function updateInteractionUI() {
     return;
   }
   if (sitting) {
-    prompt.innerHTML = "<kbd>E</kbd> đứng dậy";
+    prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> đứng dậy`;
     prompt.classList.add("is-visible");
     card.classList.remove("is-visible");
     return;
@@ -1538,12 +1763,12 @@ function updateInteractionUI() {
   if (!target) {
     const nearbyBench = getNearbyBench();
     if (nearbyBench) {
-      prompt.innerHTML = "<kbd>E</kbd> ngồi nghỉ trên ghế gỗ";
+      prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ngồi nghỉ trên ghế gỗ`;
       prompt.classList.add("is-visible");
       $("#target-avatar").textContent = "GH";
       $("#target-type").textContent = "GHẾ GỖ · KHU NGHỈ";
       $("#target-name").textContent = "Ghế sân trường";
-      $("#target-id").textContent = "Nhấn E để ngồi nghỉ";
+      $("#target-id").textContent = `Nhấn ${getKeyBindingLabel("interact")} để ngồi nghỉ`;
       $("#target-distance").textContent = `${nearbyBench.distance.toFixed(1)}m`;
       card.classList.add("is-visible");
       return;
@@ -1566,7 +1791,7 @@ function updateInteractionUI() {
     action = "xác nhận thẻ ra cổng";
     type = "SINH VIÊN · LÀN RA";
   }
-  prompt.innerHTML = `<kbd>E</kbd> ${action}`;
+  prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ${action}`;
   prompt.classList.add("is-visible");
   $("#target-type").textContent = type;
   $("#target-name").textContent = actor.name;
@@ -1589,7 +1814,7 @@ function interact() {
       sitOnBench(nearbyBench.bench);
       return;
     }
-    showToast("Đi gần sinh viên hoặc xe cần xử lý rồi nhấn E.", "warn");
+    showToast(`Đi gần sinh viên hoặc xe cần xử lý rồi nhấn ${getKeyBindingLabel("interact")}.`, "warn");
     return;
   }
   const { actor } = target;
@@ -1655,6 +1880,10 @@ function handlePanelAction(event) {
   else if (itemAction === "equip") equipItem(button.dataset.itemId);
   else if (itemAction === "hire") hireEmployee();
   else if (button.dataset.action === "call-students") startStudentDeparture();
+  else if (button.dataset.action === "rebind-key" && KEY_BINDING_ACTIONS.some(({ id }) => id === button.dataset.keyAction)) {
+    pendingKeyBinding = button.dataset.keyAction;
+    renderSettings();
+  } else if (button.dataset.action === "reset-keybindings") resetKeyBindings();
   else if (button.dataset.action === "reset-progress") renderSettings(true);
   else if (button.dataset.action === "confirm-reset-progress") resetProgress();
   else if (button.dataset.action === "cancel-reset-progress") renderSettings();
@@ -1774,7 +2003,7 @@ function setCameraMode(value = !thirdPerson) {
     camera.updateProjectionMatrix();
   }
   $("#camera-label").textContent = `GÓC NHÌN ${thirdPerson ? "3" : "1"}`;
-  $("#camera-button").title = `Đổi sang góc nhìn thứ ${thirdPerson ? "nhất" : "ba"} (V)`;
+  $("#camera-button").title = `Đổi sang góc nhìn thứ ${thirdPerson ? "nhất" : "ba"} (${getKeyBindingLabel("camera")})`;
   if (camera) cameraUpdate();
 }
 
@@ -1788,15 +2017,19 @@ function resize() {
 
 function updatePlayer(delta) {
   if (!running || currentPanel || sitting || !player) return;
-  if (jumpVelocity !== 0 || player.position.y > 0) {
-    player.position.y = Math.max(0, player.position.y + jumpVelocity * delta);
+  const supportHeight = getPlayerSupportHeight(player.position.x, player.position.z);
+  if (jumpVelocity !== 0 || player.position.y > supportHeight) {
+    player.position.y = Math.max(supportHeight, player.position.y + jumpVelocity * delta);
     jumpVelocity -= 18 * delta;
-    if (player.position.y === 0) jumpVelocity = 0;
+    if (player.position.y <= supportHeight) {
+      player.position.y = supportHeight;
+      jumpVelocity = 0;
+    }
   }
-  const forward = pressedKeys.has("KeyW") || pressedKeys.has("ArrowUp") || touchKeys.has("forward");
-  const back = pressedKeys.has("KeyS") || pressedKeys.has("ArrowDown") || touchKeys.has("back");
-  const left = pressedKeys.has("KeyA") || pressedKeys.has("ArrowLeft") || touchKeys.has("left");
-  const right = pressedKeys.has("KeyD") || pressedKeys.has("ArrowRight") || touchKeys.has("right");
+  const forward = keyBindings.forward.some((code) => pressedKeys.has(code)) || touchKeys.has("forward");
+  const back = keyBindings.back.some((code) => pressedKeys.has(code)) || touchKeys.has("back");
+  const left = keyBindings.left.some((code) => pressedKeys.has(code)) || touchKeys.has("left");
+  const right = keyBindings.right.some((code) => pressedKeys.has(code)) || touchKeys.has("right");
   const forwardAxis = Number(forward) - Number(back);
   const sideAxis = Number(right) - Number(left);
   desiredDirection.set(
@@ -1806,7 +2039,7 @@ function updatePlayer(delta) {
   );
   if (desiredDirection.lengthSq() > 0) {
     desiredDirection.normalize();
-    const runningFast = pressedKeys.has("ShiftLeft") || pressedKeys.has("ShiftRight");
+    const runningFast = keyBindings.sprint.some((code) => pressedKeys.has(code));
     const distance = (runningFast ? 7.1 : 4.25) * delta;
     const stepX = desiredDirection.x * distance;
     const stepZ = desiredDirection.z * distance;
@@ -1814,8 +2047,8 @@ function updatePlayer(delta) {
     const nextZ = THREE.MathUtils.clamp(player.position.z + stepZ, MAP_BOUNDS.minZ, 44);
     let resolvedX = player.position.x;
     let resolvedZ = player.position.z;
-    if (canPlayerOccupy(nextX, resolvedZ)) resolvedX = nextX;
-    if (canPlayerOccupy(resolvedX, nextZ)) resolvedZ = nextZ;
+    if (canPlayerOccupy(nextX, resolvedZ, player.position.y)) resolvedX = nextX;
+    if (canPlayerOccupy(resolvedX, nextZ, player.position.y)) resolvedZ = nextZ;
     player.position.set(resolvedX, player.position.y, resolvedZ);
     playerVisual.setMotion(runningFast ? "run" : "walk");
     playerVisual.root.rotation.y = Math.PI - yaw;
@@ -1958,22 +2191,41 @@ function configureControls() {
     pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.0019, -0.53, 0.5);
   });
   window.addEventListener("keydown", (event) => {
+    if (capturedKeyCodes.has(event.code)) {
+      event.preventDefault();
+      return;
+    }
+    if (pendingKeyBinding) {
+      event.preventDefault();
+      event.stopPropagation();
+      capturedKeyCodes.add(event.code);
+      pressedKeys.delete(event.code);
+      if (!event.repeat) captureKeyBinding(event);
+      return;
+    }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
     pressedKeys.add(event.code);
     if (event.repeat) return;
-    if (event.code === "Space") {
-      if (running && !currentPanel && !sitting && player && player.position.y === 0) jumpVelocity = 6.4;
+    if (keyBindings.jump.includes(event.code)) {
+      if (running && !currentPanel && !sitting && player && jumpVelocity === 0
+        && Math.abs(player.position.y - getPlayerSupportHeight(player.position.x, player.position.z)) < 0.03) jumpVelocity = 6.4;
       return;
     }
-    if (event.code === "KeyE") interact();
-    if (event.code === "KeyV") setCameraMode();
-    if (event.code === "KeyJ") openPanel("missions");
-    if (event.code === "KeyB") openPanel("shop");
-    if (event.code === "KeyI") openPanel("inventory");
+    if (keyBindings.interact.includes(event.code)) interact();
+    if (keyBindings.camera.includes(event.code)) setCameraMode();
+    if (keyBindings.missions.includes(event.code)) openPanel("missions");
+    if (keyBindings.shop.includes(event.code)) openPanel("shop");
+    if (keyBindings.inventory.includes(event.code)) openPanel("inventory");
     if (event.code === "Escape" && currentPanel) closePanel();
   });
-  window.addEventListener("keyup", (event) => pressedKeys.delete(event.code));
-  window.addEventListener("blur", () => pressedKeys.clear());
+  window.addEventListener("keyup", (event) => {
+    pressedKeys.delete(event.code);
+    capturedKeyCodes.delete(event.code);
+  });
+  window.addEventListener("blur", () => {
+    pressedKeys.clear();
+    capturedKeyCodes.clear();
+  });
   window.addEventListener("resize", resize);
   $("#camera-button").addEventListener("click", () => setCameraMode());
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
@@ -2014,6 +2266,7 @@ function configureControls() {
     button.addEventListener("pointerdown", (event) => { event.preventDefault(); touchKeys.add(key); });
     ["pointerup", "pointercancel", "pointerleave"].forEach((eventName) => button.addEventListener(eventName, () => touchKeys.delete(key)));
   });
+  updateKeyHintLabels();
 }
 
 async function loadCharacterAssets() {

@@ -26,7 +26,7 @@
       <div class="vignette" aria-hidden="true"></div>
 
       <section id="start-screen" class="start-screen">
-        <div class="start-card">
+        <div class="start-topbar">
           <div class="brand-lockup">
             <div class="brand-mark">DT</div>
             <div>
@@ -34,27 +34,43 @@
               <div class="brand-name">DUY TÂN <span>QUANG TRUNG</span></div>
             </div>
           </div>
-          <div class="start-copy">
-            <p class="eyebrow">MỘT NGÀY Ở CỔNG TRƯỜNG</p>
-            <h1>Giữ nhịp<br><em>khuôn viên.</em></h1>
-            <p class="start-description">Kiểm tra thẻ sinh viên, đưa xe vào đúng chỗ và điều phối giờ tan học. Mỗi ca trực tốt mở thêm cấp độ, trang phục và đồng đội.</p>
-          </div>
-          <div class="start-details">
-            <div><span class="detail-icon">01</span><span>Kiểm thẻ tại cổng<br><small>Làn vào và làn ra riêng biệt</small></span></div>
-            <div><span class="detail-icon">02</span><span>Sắp xe ngay ngắn<br><small>Dẫn xe về đúng ô nhà xe</small></span></div>
-            <div><span class="detail-icon">03</span><span>Lên cấp, đổi đồ<br><small>Mở cửa hàng và tuyển bảo vệ</small></span></div>
-          </div>
-          <button id="start-button" class="button button-primary start-button" disabled>
-            <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
-          </button>
-          <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D và nhân vật…</p>
-          <p class="start-footnote">W A S D di chuyển <span>·</span> Chuột quan sát <span>·</span> E tương tác <span>·</span> Space nhảy <span>·</span> V đổi góc nhìn</p>
+          <div class="start-session-tag"><span class="live-dot"></span><span>CA SÁNG · QUANG TRUNG</span><strong>07:30</strong></div>
         </div>
-        <div class="start-location">
-          <span class="location-dot"></span>
-          <span>16.0747° N&nbsp; 108.2228° E</span>
-          <span class="location-divider"></span>
-          <span>HẢI CHÂU, ĐÀ NẴNG</span>
+
+        <div class="start-layout">
+          <div class="start-card">
+            <div class="start-copy">
+              <p class="eyebrow">MỘT NGÀY Ở CỔNG TRƯỜNG <span class="start-edition">/ 01</span></p>
+              <h1>Giữ nhịp<br><em>khuôn viên.</em></h1>
+              <p class="start-description">Bắt đầu ca trực tại Đại học Duy Tân. Kiểm tra thẻ, sắp xếp xe và điều phối sinh viên tan học để xây dựng danh tiếng của bạn.</p>
+            </div>
+            <button id="start-button" class="button button-primary start-button" disabled>
+              <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
+            </button>
+            <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D và nhân vật…</p>
+          </div>
+
+          <aside class="start-briefing" aria-label="Nhiệm vụ trong ca trực">
+            <div class="briefing-heading"><span class="eyebrow">NHIỆM VỤ TRONG CA</span><span class="briefing-index">01 — 03</span></div>
+            <h2>Ca trực của bạn</h2>
+            <p class="briefing-intro">Mỗi lượt xử lý tốt giúp bạn tiến gần hơn tới cấp bậc tiếp theo.</p>
+            <div class="start-details">
+              <div><span class="detail-icon">01</span><span><strong>Kiểm thẻ tại cổng</strong><small>Phân luồng vào và ra an toàn</small></span></div>
+              <div><span class="detail-icon">02</span><span><strong>Sắp xe ngay ngắn</strong><small>Dẫn xe vào đúng ô nhà xe</small></span></div>
+              <div><span class="detail-icon">03</span><span><strong>Hoàn thành nhiệm vụ</strong><small>Nhận XP, tiền và lên cấp</small></span></div>
+            </div>
+            <div class="briefing-footer"><span class="briefing-mark">DT</span><span><strong>ĐẠI HỌC DUY TÂN</strong><small>CƠ SỞ QUANG TRUNG · ĐÀ NẴNG</small></span><span class="briefing-arrow">↗</span></div>
+          </div>
+        </div>
+
+        <div class="start-bottom">
+          <p class="start-footnote"><span class="start-footnote-label">ĐIỀU KHIỂN</span><span><kbd data-key-hint="movement">W / A / S / D</kbd> DI CHUYỂN</span><i>·</i><span><kbd>MOUSE</kbd> QUAN SÁT</span><i>·</i><span><kbd data-key-hint="interact">E</kbd> TƯƠNG TÁC</span><i>·</i><span><kbd data-key-hint="jump">SPACE</kbd> NHẢY</span><i>·</i><span><kbd data-key-hint="camera">V</kbd> ĐỔI GÓC NHÌN</span></p>
+          <div class="start-location">
+            <span class="location-dot"></span>
+            <span>16.0747° N&nbsp; 108.2228° E</span>
+            <span class="location-divider"></span>
+            <span>HẢI CHÂU, ĐÀ NẴNG</span>
+          </div>
         </div>
       </section>
 
@@ -72,9 +88,9 @@
         </div>
         <div class="hud-wallet"><span class="wallet-symbol">₫</span><strong id="money-value">0</strong><small>VND</small></div>
         <nav class="hud-actions" aria-label="Bảng điều khiển">
-          <button class="icon-button" data-panel="missions" title="Nhiệm vụ (J)"><span>☷</span><small>NHIỆM VỤ</small></button>
-          <button class="icon-button" data-panel="shop" title="Cửa hàng (B)"><span>▣</span><small>CỬA HÀNG</small></button>
-          <button class="icon-button" data-panel="inventory" title="Tủ đồ (I)"><span>◈</span><small>TỦ ĐỒ</small></button>
+          <button class="icon-button" data-panel="missions" data-hotkey="missions" title="Nhiệm vụ (J)"><span>☷</span><small>NHIỆM VỤ</small></button>
+          <button class="icon-button" data-panel="shop" data-hotkey="shop" title="Cửa hàng (B)"><span>▣</span><small>CỬA HÀNG</small></button>
+          <button class="icon-button" data-panel="inventory" data-hotkey="inventory" title="Tủ đồ (I)"><span>◈</span><small>TỦ ĐỒ</small></button>
           <button id="camera-button" class="camera-button" title="Đổi góc nhìn (V)"><span>◉</span><span id="camera-label">GÓC NHÌN 1</span></button>
           <button id="settings-button" class="icon-button settings-button" title="Cài đặt"><span aria-hidden="true">⚙</span><small>CÀI ĐẶT</small></button>
         </nav>
@@ -113,7 +129,7 @@
       </aside>
 
       <div class="scene-caption"><span class="caption-line"></span><span>ĐẠI HỌC DUY TÂN · CƠ SỞ QUANG TRUNG</span></div>
-      <div class="controls-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> DI CHUYỂN <span>·</span> <kbd>SHIFT</kbd> CHẠY <span>·</span> <kbd>SPACE</kbd> NHẢY <span>·</span> <kbd>E</kbd> TƯƠNG TÁC <span>·</span> <kbd>V</kbd> GÓC NHÌN</div>
+      <div class="controls-hint"><kbd data-key-hint="movement">W / A / S / D</kbd> DI CHUYỂN <span>·</span> <kbd data-key-hint="sprint">SHIFT</kbd> CHẠY <span>·</span> <kbd data-key-hint="jump">SPACE</kbd> NHẢY <span>·</span> <kbd data-key-hint="interact">E</kbd> TƯƠNG TÁC <span>·</span> <kbd data-key-hint="camera">V</kbd> GÓC NHÌN</div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
       <div id="loading-error" class="loading-error" role="status"></div>
 
@@ -124,7 +140,7 @@
           <button data-move="back" aria-label="Lùi">▼</button>
           <button data-move="right" aria-label="Phải">▶</button>
         </div>
-        <button id="touch-interact" class="touch-interact">TƯƠNG TÁC<br><kbd>E</kbd></button>
+        <button id="touch-interact" class="touch-interact">TƯƠNG TÁC<br><kbd data-key-hint="interact">E</kbd></button>
       </div>
 
       <div id="panel-backdrop" class="panel-backdrop"></div>
