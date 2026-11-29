@@ -1777,6 +1777,9 @@ function createCharacterVisual(modelKey, isGuard = false) {
     initial?.play();
   }
   const gear = createGear(root, isGuard ? save.equipped : {}, isGuard);
+  let motion = "idle";
+  let motionTime = 0;
+  const modelRestY = model.position.y;
   return {
     root,
     model,
@@ -1784,15 +1787,28 @@ function createCharacterVisual(modelKey, isGuard = false) {
     actions,
     gear,
     activeAction: actions.idle || null,
-    setMotion(motion) {
-      if (!mixer) return;
-      const action = actions[motion] || actions.idle || actions.walk;
-      if (!action || action === this.activeAction) return;
-      action.reset().fadeIn(0.18).play();
-      this.activeAction?.fadeOut(0.18);
-      this.activeAction = action;
+    setMotion(nextMotion) {
+      if (mixer) {
+        const action = actions[nextMotion] || actions.idle || actions.walk;
+        if (action && action !== this.activeAction) {
+          action.reset().fadeIn(0.18).play();
+          this.activeAction?.fadeOut(0.18);
+          this.activeAction = action;
+        }
+      }
+      motion = nextMotion;
     },
-    update(delta) { mixer?.update(delta); },
+    update(delta) {
+      mixer?.update(delta);
+      if (mixer) return;
+      motionTime += delta;
+      const running = motion === "run";
+      const moving = running || motion === "walk";
+      const phase = motionTime * (running ? 10 : 6);
+      model.position.y = modelRestY + (moving ? Math.abs(Math.sin(phase)) * (running ? 0.065 : 0.035) : 0);
+      model.rotation.x = moving ? (running ? 0.075 : 0.025) : 0;
+      model.rotation.z = moving ? Math.sin(phase / 2) * (running ? 0.04 : 0.022) : 0;
+    },
   };
 }
 
@@ -2701,7 +2717,7 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
-    ["character", "guard", "./assets/models/OldClassy_Male.glb"],
+    ["character", "guard", "./assets/models/bao-ve-lowpoly.glb"],
     ["character", "casualMale", "./assets/models/Casual2_Male.glb"],
     ["character", "casualFemale", "./assets/models/Casual_Female.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
