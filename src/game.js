@@ -1801,8 +1801,8 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset
     const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
     const jacketColor = new THREE.Color(jacketItem?.color || "#2868a2");
     const jacketMaterial = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.78, metalness: 0.03, transparent: true, opacity: 0.9 });
-    const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.02, 3, 10), jacketMaterial);
-    vest.scale.z = 0.76;
+    const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.56, 8, 1), jacketMaterial);
+    vest.scale.z = 0.62;
     vest.position.set(0, 1.14 + bodyYOffset, -0.25);
     gear.add(vest);
     const stripeMaterial = makeMaterial(0xd5c083, 0.65, 0.12);
@@ -2494,7 +2494,7 @@ function createPlayer() {
 
 function createSeatedGuardVisual() {
   if (characterTemplates.guard) {
-    const visual = createCharacterVisual("guard", true, { hatYOffset: -0.43, bodyYOffset: -0.28 });
+    const visual = createCharacterVisual("guard", true, { hatYOffset: -0.43, bodyYOffset: -0.08 });
     const model = visual.model;
     const hips = model.getObjectByName("Hips");
     const spine = model.getObjectByName("Spine");
