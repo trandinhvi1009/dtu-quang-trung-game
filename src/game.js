@@ -1788,7 +1788,7 @@ function createArticulatedGuard() {
   return { group, torso, arms, legs };
 }
 
-function createGear(group, equipped, isGuard = true, hatYOffset = 0) {
+function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset = 0) {
   const gear = new THREE.Group();
   if (isGuard) {
     const hatItem = shopItems.find((item) => item.id === equipped.hat);
@@ -1803,16 +1803,16 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0) {
     const jacketMaterial = new THREE.MeshStandardMaterial({ color: jacketColor, roughness: 0.78, metalness: 0.03, transparent: true, opacity: 0.9 });
     const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.02, 3, 10), jacketMaterial);
     vest.scale.z = 0.76;
-    vest.position.set(0, 1.14, -0.25);
+    vest.position.set(0, 1.14 + bodyYOffset, -0.25);
     gear.add(vest);
     const stripeMaterial = makeMaterial(0xd5c083, 0.65, 0.12);
-    makeBox(gear, 0.38, 0.025, 0.012, stripeMaterial, [0, 1.15, -0.39], false);
-    makeBox(gear, 0.1, 0.08, 0.02, makeMaterial(0xc7a767, 0.5, 0.4), [0.12, 1.3, -0.39], false);
-    makeBox(gear, 0.48, 0.055, 0.29, makeMaterial(0x252b28, 0.72, 0.18), [0, 0.88, 0], false);
+    makeBox(gear, 0.38, 0.025, 0.012, stripeMaterial, [0, 1.15 + bodyYOffset, -0.39], false);
+    makeBox(gear, 0.1, 0.08, 0.02, makeMaterial(0xc7a767, 0.5, 0.4), [0.12, 1.3 + bodyYOffset, -0.39], false);
+    makeBox(gear, 0.48, 0.055, 0.29, makeMaterial(0x252b28, 0.72, 0.18), [0, 0.88 + bodyYOffset, 0], false);
   }
   const pantsItem = shopItems.find((item) => item.id === equipped.pants);
   const pantsColor = pantsItem?.color || "#343c37";
-  const belt = makeBox(gear, 0.42, 0.045, 0.26, makeMaterial(pantsColor, 0.82), [0, 0.89, -0.025], false);
+  const belt = makeBox(gear, 0.42, 0.045, 0.26, makeMaterial(pantsColor, 0.82), [0, 0.89 + bodyYOffset, -0.025], false);
   belt.visible = isGuard;
 
   const shoeItem = shopItems.find((item) => item.id === equipped.shoes);
@@ -1821,15 +1821,15 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0) {
   makeBox(gear, 0.19, 0.1, 0.34, makeMaterial(shoeColor, 0.73), [0.12, 0.08, -0.04], false);
   if (equipped.accessory === "glasses") {
     const lens = new THREE.MeshStandardMaterial({ color: 0x172221, roughness: 0.2, metalness: 0.1 });
-    makeBox(gear, 0.19, 0.055, 0.035, lens, [-0.105, 1.72, -0.2], false);
-    makeBox(gear, 0.19, 0.055, 0.035, lens, [0.105, 1.72, -0.2], false);
-    makeBox(gear, 0.055, 0.04, 0.035, lens, [0, 1.72, -0.2], false);
+    makeBox(gear, 0.19, 0.055, 0.035, lens, [-0.105, 1.72 + hatYOffset, -0.2], false);
+    makeBox(gear, 0.19, 0.055, 0.035, lens, [0.105, 1.72 + hatYOffset, -0.2], false);
+    makeBox(gear, 0.055, 0.04, 0.035, lens, [0, 1.72 + hatYOffset, -0.2], false);
   }
   group.add(gear);
   return gear;
 }
 
-function createCharacterVisual(modelKey, isGuard = false) {
+function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
   const root = new THREE.Group();
   const template = characterTemplates[modelKey];
   const articulatedGuard = isGuard && !template ? createArticulatedGuard() : null;
@@ -1870,8 +1870,9 @@ function createCharacterVisual(modelKey, isGuard = false) {
     const initial = actions.idle || actions.walk;
     initial?.play();
   }
-  const gearHatYOffset = isGuard && template ? -0.15 : 0;
-  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard, gearHatYOffset);
+  const gearHatYOffset = gearOffsets.hatYOffset ?? (isGuard && template ? -0.15 : 0);
+  const gearBodyYOffset = gearOffsets.bodyYOffset ?? 0;
+  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard, gearHatYOffset, gearBodyYOffset);
   if (isGuard) gear.rotation.y = Math.PI;
   if (articulatedGuard) root.scale.set(1.12, 1.05, 1.12);
   let motion = "idle";
@@ -1884,6 +1885,7 @@ function createCharacterVisual(modelKey, isGuard = false) {
     actions,
     gear,
     gearHatYOffset,
+    gearBodyYOffset,
     activeAction: actions.idle || null,
     setMotion(nextMotion) {
       if (mixer) {
@@ -1935,12 +1937,20 @@ function applyPlayerGear() {
   if (!playerGear) return;
   playerGear.parent?.remove(playerGear);
   disposeObjectResources(playerGear);
-  playerGear = createGear(playerVisual.root, save.equipped, true, playerVisual.gearHatYOffset);
+  playerGear = createGear(playerVisual.root, save.equipped, true, playerVisual.gearHatYOffset, playerVisual.gearBodyYOffset);
   if (seatedVisual) {
     seatedGear?.parent?.remove(seatedGear);
     if (seatedGear) disposeObjectResources(seatedGear);
-    seatedGear = createGear(seatedVisual, save.equipped, true);
-    seatedGear.position.y = -0.14;
+    const options = seatedVisual.userData.gearOptions || {
+      hatYOffset: 0,
+      bodyYOffset: 0,
+      positionY: -0.14,
+      rotationY: 0,
+    };
+    seatedGear = createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset);
+    seatedGear.position.y = options.positionY;
+    seatedGear.rotation.y = options.rotationY;
+    seatedVisual.userData.seatedGear = seatedGear;
   }
 }
 
@@ -2219,14 +2229,20 @@ function sitOnBench(bench) {
   pitch = 0;
   playerVisual.setMotion("idle");
   seatedVisual.position.copy(player.position);
-  seatedVisual.rotation.y = bench.rotation;
+  seatedVisual.rotation.y = seatedVisual.userData.facesPositiveZ ? Math.PI - bench.rotation : bench.rotation;
   cameraUpdate();
   showToast(`Bạn đang ngồi nghỉ trên ghế gỗ. Nhấn ${getKeyBindingLabel("interact")} để đứng dậy.`);
 }
 
 function standFromBench() {
   if (activeBench) {
-    player.position.set(activeBench.position.x, 0, activeBench.position.z - 1);
+    const exitX = Math.sin(activeBench.rotation);
+    const exitZ = -Math.cos(activeBench.rotation);
+    player.position.set(
+      activeBench.position.x + exitX,
+      0,
+      activeBench.position.z + exitZ,
+    );
   }
   jumpVelocity = 0;
   sitting = false;
@@ -2471,14 +2487,84 @@ function createPlayer() {
   playerGear = playerVisual.gear;
   playerVisual.root.rotation.y = Math.PI;
   seatedVisual = createSeatedGuardVisual();
-  seatedGear = createGear(seatedVisual, save.equipped, true);
-  seatedGear.position.y = -0.14;
+  configureSeatedGear();
   seatedVisual.visible = false;
   scene.add(seatedVisual);
 }
 
 function createSeatedGuardVisual() {
+  if (characterTemplates.guard) {
+    const visual = createCharacterVisual("guard", true, { hatYOffset: -0.43, bodyYOffset: -0.28 });
+    const model = visual.model;
+    const hips = model.getObjectByName("Hips");
+    const spine = model.getObjectByName("Spine");
+    const leftUpLeg = model.getObjectByName("LeftUpLeg");
+    const rightUpLeg = model.getObjectByName("RightUpLeg");
+    const leftLeg = model.getObjectByName("LeftLeg");
+    const rightLeg = model.getObjectByName("RightLeg");
+    const leftUpperArm = model.getObjectByName("LeftUpperArm");
+    const rightUpperArm = model.getObjectByName("RightUpperArm");
+    const leftForeArm = model.getObjectByName("LeftForeArm");
+    const rightForeArm = model.getObjectByName("RightForeArm");
+    if ([hips, spine, leftUpLeg, rightUpLeg, leftLeg, rightLeg, leftUpperArm, rightUpperArm, leftForeArm, rightForeArm].every(Boolean)) {
+      hips.position.y -= 0.28 / Math.max(model.scale.y, 0.01);
+      spine.rotation.x = 0.06;
+      leftUpLeg.rotation.x = -Math.PI / 2;
+      rightUpLeg.rotation.x = -Math.PI / 2;
+      leftLeg.rotation.x = Math.PI / 2;
+      rightLeg.rotation.x = Math.PI / 2;
+      leftUpperArm.rotation.x = -0.42;
+      rightUpperArm.rotation.x = -0.42;
+      leftForeArm.rotation.x = 0.72;
+      rightForeArm.rotation.x = 0.72;
+      visual.root.userData.seatedGear = visual.gear;
+      visual.root.userData.gearOptions = {
+        hatYOffset: visual.gearHatYOffset,
+        bodyYOffset: visual.gearBodyYOffset,
+        positionY: 0,
+        rotationY: Math.PI,
+      };
+      visual.root.userData.facesPositiveZ = true;
+      visual.root.userData.usesSharedModel = true;
+      return visual.root;
+    }
+    console.warn("Model bảo vệ thiếu các khớp cần thiết cho tư thế ngồi; dùng model ngồi dự phòng.");
+  }
+  return createFallbackSeatedGuardVisual();
+}
+
+function configureSeatedGear() {
+  const options = seatedVisual.userData.gearOptions || {
+    hatYOffset: 0,
+    bodyYOffset: 0,
+    positionY: -0.14,
+    rotationY: 0,
+  };
+  seatedGear = seatedVisual.userData.seatedGear
+    || createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset);
+  seatedGear.position.y = options.positionY;
+  seatedGear.rotation.y = options.rotationY;
+  seatedVisual.userData.seatedGear = seatedGear;
+}
+
+function rebuildSeatedGuardVisual() {
+  if (seatedVisual) {
+    scene.remove(seatedVisual);
+    if (seatedGear) {
+      seatedGear.parent?.remove(seatedGear);
+      disposeObjectResources(seatedGear);
+    }
+    if (!seatedVisual.userData.usesSharedModel) disposeObjectResources(seatedVisual);
+  }
+  seatedVisual = createSeatedGuardVisual();
+  configureSeatedGear();
+  seatedVisual.visible = false;
+  scene.add(seatedVisual);
+}
+
+function createFallbackSeatedGuardVisual() {
   const group = new THREE.Group();
+  group.userData.gearOptions = { hatYOffset: 0, bodyYOffset: 0, positionY: -0.14, rotationY: 0 };
   const uniform = makeMaterial(0x263b3b, 0.8);
   const pants = makeMaterial(0x343c37, 0.86);
   const skin = makeMaterial(0xc28d6b, 0.86);
@@ -2885,6 +2971,7 @@ async function initialize() {
       player.add(playerVisual.root);
       playerGear = playerVisual.gear;
     }
+    rebuildSeatedGuardVisual();
     placeEmployees();
     assetsReady = true;
     updateProfileSetupState();
