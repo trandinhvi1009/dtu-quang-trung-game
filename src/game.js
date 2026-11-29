@@ -29,9 +29,9 @@ const WORLD = {
   exitLaneX: 4,
   entryStopZ: -23,
   exitStopZ: -12,
-  parkingX: 18,
+  parkingX: 25,
   parkingZ: 11,
-  parkingWidth: 23,
+  parkingWidth: 20,
   parkingDepth: 25,
 };
 
@@ -1067,7 +1067,7 @@ function addCampusNamePlaque(parent, stoneMaterial) {
   makeBox(parent, 28, 4.75, 0.42, stoneMaterial, [0, 8.1, -8.73], true);
   const plaque = new THREE.Mesh(
     new THREE.PlaneGeometry(23.4, 4.68),
-    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82 }),
   );
   plaque.position.set(1.4, 8.1, -8.96);
   plaque.rotation.y = Math.PI;
@@ -1149,30 +1149,16 @@ function buildCampus() {
 
 function buildRoadMarkings() {
   const white = makeMaterial(0xe1dfd0, 0.72);
-  const yellow = makeMaterial(0xd6b85f, 0.78);
-  const concrete = makeMaterial(0x9da39c, 0.92);
-  makeBox(scene, 0.16, 0.025, 84, yellow, [-0.16, 0.018, 11], false);
-  makeBox(scene, 0.16, 0.025, 84, yellow, [0, 0.018, 11], false);
-  // The median is a low raised curb, not a blocking wall.
-  makeBox(scene, 0.42, 0.14, 12, concrete, [0, 0.07, -15], false);
   for (const laneX of [WORLD.entryLaneX, WORLD.exitLaneX]) {
     for (let index = 0; index < 7; index += 1) {
-      makeBox(scene, 0.09, 0.018, 3.4, white, [laneX + 2.02, 0.022, -13 + index * 6.4], false);
+      makeBox(scene, 0.09, 0.004, 3.4, white, [laneX + 2.02, -0.0325, -13 + index * 6.4], false);
     }
-    const arrow = new THREE.Mesh(
-      new THREE.ConeGeometry(0.43, 1.4, 3),
-      white
-    );
-    arrow.position.set(laneX, 0.045, -11);
-    arrow.rotation.x = laneX < 0 ? Math.PI / 2 : -Math.PI / 2;
-    arrow.castShadow = false;
-    scene.add(arrow);
   }
   // The two lanes are labeled on the approach and inside the campus.
   const entryStripe = makeMaterial(0x6d9d65, 0.8);
   const exitStripe = makeMaterial(0xb77b5c, 0.8);
-  makeBox(scene, 3.4, 0.025, 0.3, entryStripe, [WORLD.entryLaneX, 0.04, WORLD.entryGateZ], false);
-  makeBox(scene, 3.4, 0.025, 0.3, exitStripe, [WORLD.exitLaneX, 0.04, WORLD.entryGateZ], false);
+  makeBox(scene, 3.4, 0.004, 0.3, entryStripe, [WORLD.entryLaneX, -0.0325, WORLD.entryGateZ], false);
+  makeBox(scene, 3.4, 0.004, 0.3, exitStripe, [WORLD.exitLaneX, -0.0325, WORLD.entryGateZ], false);
 }
 
 function buildFrontGate() {
@@ -1202,11 +1188,10 @@ function buildFrontGate() {
   const gateNameMaterial = new THREE.MeshStandardMaterial({
     map: makeCampusNameTexture(),
     roughness: 0.82,
-    side: THREE.DoubleSide,
   });
   for (const face of [
-    { z: WORLD.entryGateZ - 0.72, rotation: Math.PI },
-    { z: WORLD.entryGateZ + 0.72, rotation: 0 },
+    { z: WORLD.entryGateZ - 0.82, rotation: Math.PI },
+    { z: WORLD.entryGateZ + 0.82, rotation: 0 },
   ]) {
     const name = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.6), gateNameMaterial);
     name.position.set(0, 6.6, face.z);
@@ -1338,10 +1323,6 @@ function buildParkingShelter() {
       makeBox(scene, 0.24, 5.5, 0.24, steel, [WORLD.parkingX + xOffset, 2.75, WORLD.parkingZ + zOffset], true, true);
     }
   }
-  for (const xOffset of [-10.2, -5.1, 0, 5.1, 10.2]) {
-    makeBox(scene, 5.1, 0.2, 0.2, steel, [WORLD.parkingX + xOffset, 5.15, WORLD.parkingZ - 10.2], false);
-    makeBox(scene, 5.1, 0.2, 0.2, steel, [WORLD.parkingX + xOffset, 5.15, WORLD.parkingZ + 10.2], false);
-  }
   makeBox(scene, WORLD.parkingWidth + 1.2, 0.38, WORLD.parkingDepth - 2.4, roof, [WORLD.parkingX, 5.43, WORLD.parkingZ], true);
   const awning = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth + 1, WORLD.parkingDepth - 2.6), new THREE.MeshStandardMaterial({ color: 0x728078, transparent: true, opacity: 0.16, side: THREE.DoubleSide, roughness: 0.38, metalness: 0.22 }));
   awning.rotation.x = -Math.PI / 2;
@@ -1352,19 +1333,12 @@ function buildParkingShelter() {
     for (let slot = 0; slot < 5; slot += 1) {
       const x = WORLD.parkingX - 7 + slot * 3.05;
       const z = WORLD.parkingZ - 4.7 + row * 8.5;
-      makeBox(scene, 2.4, 0.035, 0.08, line, [x, 0.035, z - 1.5], false);
-      makeBox(scene, 0.08, 0.035, 3, line, [x - 1.2, 0.035, z], false);
-      makeBox(scene, 0.08, 0.035, 3, line, [x + 1.2, 0.035, z], false);
+      makeBox(scene, 2.4, 0.004, 0.08, line, [x, 0.018, z - 1.5], false);
+      makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
+      makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
     }
   }
   addSign(scene, "NHÀ XE SINH VIÊN", "KẺ VẠCH · KHÓA CỔ · ĐỂ XE ĐÚNG Ô", 14, [WORLD.parkingX, 4.28, WORLD.parkingZ - WORLD.parkingDepth / 2 + 1.9], "#2a403b");
-  const rackMaterial = makeMaterial(0x65756e, 0.5, 0.4);
-  for (let index = 0; index < 9; index += 1) {
-    const x = WORLD.parkingX - 7.7 + index * 1.85;
-    makeBox(scene, 0.09, 0.42, 0.09, rackMaterial, [x, 0.21, WORLD.parkingZ], false);
-    makeBox(scene, 0.09, 0.42, 0.09, rackMaterial, [x, 0.21, WORLD.parkingZ + 1.35], false);
-    makeBox(scene, 0.12, 0.08, 1.45, rackMaterial, [x, 0.43, WORLD.parkingZ + 0.68], false);
-  }
 }
 
 function createTree(x, z, scale = 1) {
@@ -1406,16 +1380,16 @@ function buildLandscaping() {
   const centerGeometry = new THREE.SphereGeometry(0.055, 8, 6);
   const leafGeometry = new THREE.SphereGeometry(0.12, 8, 6);
   for (const [x, z, width, depth] of [
-    [-17, -2, 4.2, 10], [17, -4, 3.8, 11], [-19, 15, 4.1, 10],
-    [29, 0, 5, 6], [-29, 5, 5, 6], [-25, 28, 8, 4],
+    [-17, -2, 4.2, 10], [-19, 15, 4.1, 10],
+    [-29, 5, 5, 6], [-25, 28, 8, 4],
   ]) {
     makeBox(scene, width, 0.42, depth, planter, [x, 0.21, z], false, true);
     makeBox(scene, width - 0.28, 0.13, depth - 0.28, grass, [x, 0.48, z], false);
   }
   for (const [x, z, scale] of [
-    [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [29, 0, 1.1], [-29, 5, 1.2],
-    [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 21, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
-    [-29, -4, 1.05], [29, -2, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
+    [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [-29, 5, 1.2],
+    [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 31, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
+    [-29, -4, 1.05], [29, -6, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
   ]) createTree(x, z, scale);
 
   for (const [x, z] of [[-11, 8], [5, 15], [-7, 25], [25, 25], [-18, 31], [18, 31]]) {
@@ -1431,7 +1405,7 @@ function buildLandscaping() {
   }
 
   for (const [x, z] of [
-    [-27, -10], [27, -10], [-25, 12], [25, 14], [-24, 31], [24, 32],
+    [-27, -10], [27, -10], [-25, 12], [-24, 31], [24, 32],
   ]) {
     makeBox(scene, 2.8, 0.24, 1.1, planter, [x, 0.12, z], false, true);
     makeBox(scene, 2.56, 0.1, 0.88, flowerSoil, [x, 0.28, z], false);
@@ -1468,27 +1442,11 @@ function buildLandscaping() {
 function buildCampusDetails() {
   const white = makeMaterial(0xe1dfd0, 0.78);
   const pole = makeMaterial(0x56635d, 0.46, 0.45);
-  for (const [x, z] of [[-24, -13], [24, -13], [-25, 19], [25, 20], [-13, 32], [13, 32]]) {
+  for (const [x, z] of [[-24, -13], [24, -13], [-25, 19], [35, 26], [-13, 32], [13, 32]]) {
     makeCylinder(scene, 0.055, 0.07, 6.2, pole, [x, 3.1, z], 10);
     addPlayerCircleCollider(x, z, 0.14, 6.3);
     const head = makeBox(scene, 0.6, 0.13, 0.26, white, [x, 6.15, z], false);
     head.rotation.z = -0.1;
-  }
-  const planters = makeMaterial(0x9b947f, 0.94);
-  for (const x of [-8, 8]) {
-    makeBox(scene, 3, 0.46, 1.3, planters, [x, 0.23, -5], false, true);
-    for (let i = 0; i < 5; i += 1) {
-      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.27, 0), makeMaterial(i % 2 ? 0x527b5a : 0x6f8d60, 0.98));
-      plant.position.set(x - 1.05 + i * 0.53, 0.67, -5);
-      plant.scale.set(0.8, 1.2, 0.8);
-      plant.castShadow = true;
-      scene.add(plant);
-    }
-  }
-  for (let index = 0; index < 6; index += 1) {
-    const curb = makeMaterial(index % 2 ? 0x777f79 : 0xd0cbb8, 0.9);
-    makeBox(scene, 0.26, 0.18, 5.5, curb, [-13.1, 0.09, -11.2 + index * 5.7], false, true);
-    makeBox(scene, 0.26, 0.18, 5.5, curb, [13.1, 0.09, -11.2 + index * 5.7], false, true);
   }
 }
 
@@ -1914,7 +1872,8 @@ function alignBike(student) {
   if (student.state !== "needsParking") return;
   student.state = "parked";
   student.waitTime = 0;
-  student.bike.rotation.y = 0;
+  // Parking bays open toward +Z, so point the bike's front inward toward -Z.
+  student.bike.rotation.y = -student.root.rotation.y;
   const spot = nextParkingPosition(student);
   student.root.position.set(spot.x, 0, spot.z);
   student.visual.setMotion("idle");
