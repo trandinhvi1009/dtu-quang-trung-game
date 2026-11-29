@@ -485,7 +485,7 @@ const studentNames = [
   "Võ Hoàng Yến", "Đặng Nhật Nam", "Ngô Thu Hà", "Bùi Đức Anh",
   "Trương Khánh Linh", "Đỗ Tuấn Kiệt", "Phan Thảo Vy", "Lý Quốc Bảo",
 ];
-const studentModels = ["casualMale", "casualFemale", "casual2Male"];
+const studentModels = ["casualMale", "casualFemale"];
 const bikeColors = [0x314d5b, 0x8e573d, 0x526448, 0x9a3f35, 0x56545a, 0x777e70];
 
 function saveProgress() {
@@ -2834,8 +2834,8 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
-    ["character", "casualMale", "./assets/models/Casual2_Male.glb"],
-    ["character", "casualFemale", "./assets/models/Casual_Female.glb"],
+    ["character", "casualMale", "./assets/models/anime_character_male.glb"],
+    ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
     ["bike", "vespa", "./assets/models/vespa.glb"],
   ];

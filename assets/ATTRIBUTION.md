@@ -1,12 +1,12 @@
 # Tài nguyên 3D và giấy phép
 
-Các model sinh viên được chuyển định dạng từ **Ultimate Animated Character Pack** của Quaternius. Trang pack xác nhận giấy phép **CC0 1.0 Universal**: https://quaternius.com/packs/ultimatedanimatedcharacter.html
+Các model sinh viên cũ được chuyển định dạng từ **Ultimate Animated Character Pack** của Quaternius. Trang pack xác nhận giấy phép **CC0 1.0 Universal**: https://quaternius.com/packs/ultimatedanimatedcharacter.html
 
 Các tệp GLB bên dưới được lấy từ bản chuyển đổi/đóng gói trong `Yametech12/ghostname-3d-assets`; README của dự án đó ghi nhận nguồn Quaternius và CC0:
 
 - `models/OldClassy_Male.glb` — model nhân vật nam gốc, không còn được dùng cho bảo vệ.
-- `models/Casual2_Male.glb` — sinh viên.
-- `models/Casual_Female.glb` — sinh viên.
+- `models/Casual2_Male.glb` — model sinh viên nam cũ, hiện không còn được tải.
+- `models/Casual_Female.glb` — model sinh viên nữ cũ, hiện không còn được tải.
 
 Nguồn bản chuyển đổi: https://github.com/Yametech12/ghostname-3d-assets
 
@@ -17,6 +17,13 @@ Cảnh sân trường, cổng và nhà xe được dựng procedural bằng Thre
 ## Model tham khảo bảo vệ do người dùng cung cấp
 
 - `models/bao-ve-lowpoly.glb` — model low-poly được trích xuất từ tệp PowerPoint `3dmodel-LowPolyBaoVe-Tuyetkypowerpoint.pptx` do người dùng cung cấp. Model này chỉ làm tài liệu tham khảo hình dáng; game dựng nhân vật bảo vệ phân đoạn khớp tay/chân bằng Three.js để có thể tạo animation đi/chạy. Không có thông tin giấy phép nguồn kèm theo.
+
+## Model sinh viên do người dùng cung cấp
+
+- `models/anime_character_male.glb` — thay model sinh viên nam cũ; có các animation `Idle`, `Walk` và `Run`.
+- `models/anime_schoolgirl_rigged.glb` — thay model sinh viên nữ cũ; có các animation `Idle`, `Walk`, `Run` và `Jump`.
+
+Hai model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
 
 ## Xe máy do người dùng cung cấp
 
