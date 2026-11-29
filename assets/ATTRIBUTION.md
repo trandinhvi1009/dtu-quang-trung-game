@@ -24,3 +24,4 @@ Hai OBJ được người dùng cung cấp; tệp MTL đi kèm không có, vì v
 ## Nhạc nền do người dùng cung cấp
 
 - `audio/01_ngay_truoc_cong_truong.mp3` — phát lặp trong ca trực; người dùng cung cấp.
+- `audio/sfx_quet_the_sinh_vien.wav` — hiệu ứng soát thẻ; người dùng cung cấp.

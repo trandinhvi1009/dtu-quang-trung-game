@@ -7,6 +7,8 @@ const SAVE_KEY = "dtu-quang-trung-save";
 const KEY_BINDINGS_KEY = `${SAVE_KEY}-key-bindings`;
 const MUSIC_KEY = `${SAVE_KEY}-music`;
 const MUSIC_VOLUME_KEY = `${SAVE_KEY}-music-volume`;
+const GAME_SOUND_KEY = `${SAVE_KEY}-game-sounds`;
+const GAME_SOUND_VOLUME_KEY = `${SAVE_KEY}-game-sound-volume`;
 const sceneRoot = $("#scene-root");
 const startScreen = $("#start-screen");
 const startButton = $("#start-button");
@@ -18,6 +20,8 @@ const clock = new THREE.Clock();
 const backgroundMusic = new Audio("./assets/audio/01_ngay_truoc_cong_truong.mp3");
 backgroundMusic.loop = true;
 backgroundMusic.preload = "none";
+const cardScanSound = new Audio(new URL("../assets/audio/sfx_quet_the_sinh_vien.wav", import.meta.url));
+cardScanSound.preload = "auto";
 
 const WORLD = {
   entryGateZ: -21,
@@ -219,6 +223,21 @@ function readMusicEnabled() {
 
 let musicEnabled = readMusicEnabled();
 
+function readGameSoundEnabled() {
+  try {
+    const stored = localStorage.getItem(GAME_SOUND_KEY);
+    if (stored === null) return true;
+    if (stored === "true") return true;
+    if (stored === "false") return false;
+    throw new TypeError("Cài đặt âm thanh game không đúng định dạng.");
+  } catch (error) {
+    console.warn("Không thể đọc cài đặt âm thanh game; mặc định bật hiệu ứng.", error);
+    return true;
+  }
+}
+
+let gameSoundEnabled = readGameSoundEnabled();
+
 function readMusicVolume() {
   try {
     const stored = localStorage.getItem(MUSIC_VOLUME_KEY);
@@ -234,6 +253,22 @@ function readMusicVolume() {
 
 let musicVolume = readMusicVolume();
 backgroundMusic.volume = musicVolume / 100;
+
+function readGameSoundVolume() {
+  try {
+    const stored = localStorage.getItem(GAME_SOUND_VOLUME_KEY);
+    if (stored === null) return 80;
+    const volume = Number(stored);
+    if (Number.isInteger(volume) && volume >= 0 && volume <= 100) return volume;
+    throw new TypeError("Âm lượng âm thanh game không đúng định dạng.");
+  } catch (error) {
+    console.warn("Không thể đọc âm lượng âm thanh game; dùng mức 80%.", error);
+    return 80;
+  }
+}
+
+let gameSoundVolume = readGameSoundVolume();
+cardScanSound.volume = gameSoundVolume / 100;
 
 function updateMusicVolume(value, persist = false) {
   const volume = Number(value);
@@ -253,6 +288,24 @@ function updateMusicVolume(value, persist = false) {
   }
 }
 
+function updateGameSoundVolume(value, persist = false) {
+  const volume = Number(value);
+  if (!Number.isInteger(volume) || volume < 0 || volume > 100) return;
+  gameSoundVolume = volume;
+  cardScanSound.volume = volume / 100;
+  const output = $("#game-sound-volume-value");
+  if (output) output.textContent = `${volume}%`;
+  const slider = $("#game-sound-volume");
+  if (slider) slider.setAttribute("aria-valuetext", `${volume}%`);
+  if (!persist) return;
+  try {
+    localStorage.setItem(GAME_SOUND_VOLUME_KEY, String(volume));
+  } catch (error) {
+    console.error("Không thể lưu âm lượng âm thanh game.", error);
+    showToast("Đã đổi âm lượng cho phiên này nhưng không lưu được cài đặt.", "warn");
+  }
+}
+
 function syncBackgroundMusic() {
   if (!musicEnabled || !running) {
     backgroundMusic.pause();
@@ -263,6 +316,18 @@ function syncBackgroundMusic() {
     if (!musicEnabled || !running) return;
     console.error("Không thể phát nhạc nền.", error);
     showToast("Không phát được nhạc nền. Hãy kiểm tra tệp nhạc.", "warn");
+  });
+}
+
+function playCardScanSound() {
+  if (!gameSoundEnabled || gameSoundVolume === 0) return;
+  cardScanSound.volume = gameSoundVolume / 100;
+  cardScanSound.pause();
+  cardScanSound.currentTime = 0;
+  cardScanSound.play().catch((error) => {
+    if (!gameSoundEnabled) return;
+    console.error("Không thể phát âm thanh soát thẻ.", error);
+    showToast("Không phát được âm thanh soát thẻ.", "warn");
   });
 }
 
@@ -280,6 +345,25 @@ function toggleBackgroundMusic() {
   showToast(saved
     ? `Đã ${musicEnabled ? "bật" : "tắt"} nhạc nền.`
     : "Đã đổi nhạc nền cho phiên này nhưng không lưu được cài đặt.", saved ? undefined : "warn");
+}
+
+function toggleGameSound() {
+  gameSoundEnabled = !gameSoundEnabled;
+  let saved = true;
+  try {
+    localStorage.setItem(GAME_SOUND_KEY, String(gameSoundEnabled));
+  } catch (error) {
+    saved = false;
+    console.error("Không thể lưu cài đặt âm thanh game.", error);
+  }
+  if (!gameSoundEnabled) {
+    cardScanSound.pause();
+    cardScanSound.currentTime = 0;
+  }
+  renderSettings();
+  showToast(saved
+    ? `Đã ${gameSoundEnabled ? "bật" : "tắt"} âm thanh game.`
+    : "Đã đổi âm thanh cho phiên này nhưng không lưu được cài đặt.", saved ? undefined : "warn");
 }
 
 function updateKeyHintLabels() {
@@ -593,15 +677,25 @@ function renderSettings(confirmingReset = false) {
     return;
   }
   const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
-  content.innerHTML = `<article class="settings-card music-setting">
+  content.innerHTML = `<article class="settings-card audio-setting">
     <div class="settings-icon">♫</div>
     <div class="settings-copy"><strong>Nhạc nền</strong>
       <p>Bật hoặc tắt nhạc trong khi chơi. Lựa chọn được lưu tự động.</p></div>
-    <button type="button" class="music-toggle" role="switch" aria-label="Nhạc nền" aria-checked="${musicEnabled}" data-action="toggle-music">${musicEnabled ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
+    <button type="button" class="audio-toggle" role="switch" aria-label="Nhạc nền" aria-checked="${musicEnabled}" data-action="toggle-music">${musicEnabled ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
   </article>
-  <div class="music-volume-setting">
-    <div class="music-volume-heading"><label for="music-volume">Âm lượng nhạc</label><output id="music-volume-value">${musicVolume}%</output></div>
+  <div class="audio-volume-setting">
+    <div class="audio-volume-heading"><label for="music-volume">Âm lượng nhạc</label><output id="music-volume-value">${musicVolume}%</output></div>
     <input id="music-volume" data-music-volume type="range" min="0" max="100" step="1" value="${musicVolume}" aria-label="Âm lượng nhạc nền" aria-valuetext="${musicVolume}%">
+  </div>
+  <article class="settings-card audio-setting">
+    <div class="settings-icon">♫</div>
+    <div class="settings-copy"><strong>Âm thanh trong game</strong>
+      <p>Hiệu ứng soát thẻ, điều khiển riêng với nhạc nền.</p></div>
+    <button type="button" class="audio-toggle" role="switch" aria-label="Âm thanh trong game" aria-checked="${gameSoundEnabled}" data-action="toggle-game-sound">${gameSoundEnabled ? "ĐANG BẬT" : "ĐANG TẮT"}</button>
+  </article>
+  <div class="audio-volume-setting">
+    <div class="audio-volume-heading"><label for="game-sound-volume">Âm lượng hiệu ứng</label><output id="game-sound-volume-value">${gameSoundVolume}%</output></div>
+    <input id="game-sound-volume" data-game-sound-volume type="range" min="0" max="100" step="1" value="${gameSoundVolume}" aria-label="Âm lượng hiệu ứng trong game" aria-valuetext="${gameSoundVolume}%">
   </div>
   <section class="settings-keybindings">
     <div class="keybind-intro">
@@ -1785,6 +1879,7 @@ function updateEmployees(delta) {
 
 function inspectStudent(student, assisted = false) {
   if (student.state !== "waitingEntry") return;
+  playCardScanSound();
   const valid = student.valid;
   const xp = assisted ? 8 : valid ? 30 : 12;
   const reward = assisted ? 18 : valid ? 55 : 20;
@@ -1829,6 +1924,7 @@ function alignBike(student) {
 
 function checkExit(student) {
   if (student.state !== "waitingExit") return;
+  playCardScanSound();
   recordMission("exit");
   award(28, 70, "Đã kiểm tra thẻ ra cổng.");
   setRoute(student, [{ x: WORLD.exitLaneX, z: WORLD.entryGateZ - 12 }], "leaving");
@@ -2022,6 +2118,7 @@ function handlePanelAction(event) {
   else if (itemAction === "hire") hireEmployee();
   else if (button.dataset.action === "call-students") startStudentDeparture();
   else if (button.dataset.action === "toggle-music") toggleBackgroundMusic();
+  else if (button.dataset.action === "toggle-game-sound") toggleGameSound();
   else if (button.dataset.action === "rebind-key" && KEY_BINDING_ACTIONS.some(({ id }) => id === button.dataset.keyAction)) {
     pendingKeyBinding = button.dataset.keyAction;
     renderSettings();
@@ -2404,11 +2501,15 @@ function configureControls() {
   $("#panel-content").addEventListener("click", handlePanelAction);
   $("#panel-content").addEventListener("input", (event) => {
     const slider = event.target.closest("[data-music-volume]");
+    const gameSoundSlider = event.target.closest("[data-game-sound-volume]");
     if (slider) updateMusicVolume(slider.value);
+    if (gameSoundSlider) updateGameSoundVolume(gameSoundSlider.value);
   });
   $("#panel-content").addEventListener("change", (event) => {
     const slider = event.target.closest("[data-music-volume]");
+    const gameSoundSlider = event.target.closest("[data-game-sound-volume]");
     if (slider) updateMusicVolume(slider.value, true);
+    if (gameSoundSlider) updateGameSoundVolume(gameSoundSlider.value, true);
   });
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
   $("#call-students").addEventListener("click", startStudentDeparture);
