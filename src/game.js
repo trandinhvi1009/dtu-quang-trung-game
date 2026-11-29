@@ -37,7 +37,7 @@ const WORLD = {
   parkingDepth: 25,
 };
 
-const GUARD_OFFICE_POSITION = { x: -10, z: -17.25 };
+const GUARD_OFFICE_POSITION = { x: -10.98, z: -17.25 };
 const GUARD_OFFICE_WIDTH = 5.6;
 const GUARD_OFFICE_DEPTH = 5.4;
 const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
@@ -1604,7 +1604,15 @@ function buildGuardOffice() {
   };
   playerColliders.push(officeDoorCollider);
 
-  addSign(office, "PHÒNG TRỰC BAN", "AN NINH · QUANG TRUNG", 4.5, [0, 3.48, frontZ - 0.18], "#263c38");
+  const officeSign = addSign(
+    office,
+    "PHÒNG TRỰC BAN",
+    "AN NINH · QUANG TRUNG",
+    4.5,
+    [leftSideX - 0.14, 2.45, 0],
+    "#263c38",
+  );
+  officeSign.rotation.y = -Math.PI / 2;
 
   makeBox(office, 1.9, 0.12, 0.78, wood, [1.42, 0.83, -0.82], true, true);
   makeBox(office, 1.68, 0.63, 0.56, wood, [1.42, 0.43, -0.82], true, true);
