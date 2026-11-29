@@ -926,12 +926,13 @@ function resetKeyBindings() {
 
 function resetProgress() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(defaultSave));
-    window.location.reload();
+    localStorage.removeItem(SAVE_KEY);
   } catch (error) {
     console.error("Không thể đặt lại tiến trình đã lưu.", error);
     showToast("Không thể đặt lại tiến trình trong bộ nhớ trình duyệt.", "warn");
+    return;
   }
+  window.location.reload();
 }
 
 function openPanel(kind) {
