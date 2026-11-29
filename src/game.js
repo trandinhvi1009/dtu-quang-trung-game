@@ -1650,7 +1650,18 @@ function updateActors(delta) {
 
 function updateEmployees(delta) {
   if (save.employees <= 0) return;
-  for (const employee of employees) employee.visual.update(delta);
+  for (const employee of employees) {
+    employee.visual.update(delta);
+    /* Di chuyển tới vị trí soát vé trước cổng */
+    if (employee.state === "toGate") {
+      if (routeActor(employee, delta)) {
+        employee.state = "staff";
+        employee.visual.setMotion("idle");
+        /* Quay mặt về phía làn vào */
+        employee.root.rotation.y = Math.PI;
+      }
+    }
+  }
   staffTimer += delta;
   const waiting = students.find((student) => student.state === "waitingEntry" && student.waitTime > 2.1);
   if (!waiting || staffTimer < 3.8) return;
@@ -1672,6 +1683,22 @@ function inspectStudent(student, assisted = false) {
     student.state = "rejected";
     setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
   }
+  advanceEntryQueue();
+}
+
+/* Khi sinh viên phía trước được xử lý, các sinh viên phía sau tự động tiến lên */
+function advanceEntryQueue() {
+  const queued = students
+    .filter((s) => s.state === "waitingEntry" || s.state === "arriving")
+    .sort((a, b) => b.root.position.z - a.root.position.z); // gần cổng trước
+  queued.forEach((student, index) => {
+    const targetZ = WORLD.entryStopZ - index * 2.3;
+    const currentZ = student.root.position.z;
+    // Chỉ di chuyển nếu sinh viên cần tiến lên (targetZ lớn hơn = gần cổng hơn)
+    if (targetZ > currentZ + 0.3) {
+      setRoute(student, [{ x: WORLD.entryLaneX, z: targetZ }], "arriving");
+    }
+  });
 }
 
 function alignBike(student) {
@@ -1889,20 +1916,35 @@ function handlePanelAction(event) {
   else if (button.dataset.action === "cancel-reset-progress") renderSettings();
 }
 
+/* Vị trí soát vé trước cổng cho nhân viên bảo vệ */
+const employeeGatePositions = [
+  { x: WORLD.entryLaneX + 2.0, z: WORLD.entryStopZ + 1.5 },
+  { x: WORLD.entryLaneX - 2.0, z: WORLD.entryStopZ + 1.5 },
+  { x: WORLD.entryLaneX + 3.5, z: WORLD.entryStopZ + 3.0 },
+  { x: WORLD.entryLaneX - 3.5, z: WORLD.entryStopZ + 3.0 },
+  { x: WORLD.entryLaneX + 1.5, z: WORLD.entryStopZ + 4.5 },
+  { x: WORLD.entryLaneX - 1.5, z: WORLD.entryStopZ + 4.5 },
+  { x: WORLD.entryLaneX + 3.0, z: WORLD.entryStopZ + 6.0 },
+  { x: WORLD.entryLaneX - 3.0, z: WORLD.entryStopZ + 6.0 },
+];
+
 function placeEmployees() {
   while (employees.length < save.employees) {
     const index = employees.length;
+    /* Xuất phát từ bốt bảo vệ */
+    const spawnPos = { x: -10.7, z: -12.2 };
     const employee = createActor({
       name: index === 0 ? "Bảo vệ hỗ trợ" : `Nhân viên ${index + 1}`,
       modelKey: "guard",
       isGuard: true,
-      position: { x: -8.8 - index * 1.4, z: -12.7 + index * 1.9 },
+      position: spawnPos,
       status: "staff",
     });
     employee.bike.visible = false;
-    employee.root.rotation.y = Math.PI;
-    employee.visual.setMotion("idle");
     employees.push(employee);
+    /* Di chuyển tới trước cổng để soát vé */
+    const gatePos = employeeGatePositions[index % employeeGatePositions.length];
+    setRoute(employee, [gatePos], "toGate");
   }
 }
 
