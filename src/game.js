@@ -33,9 +33,13 @@ const WORLD = {
   exitStopZ: -12,
   parkingX: 0,
   parkingZ: 35,
-  parkingWidth: 18,
+  parkingWidth: 26,
   parkingDepth: 20,
 };
+const PARKING_COLUMNS = 7;
+const PARKING_ROWS = 2;
+const PARKING_SLOT_COUNT = PARKING_COLUMNS * PARKING_ROWS;
+const PARKING_SLOT_SPACING = 3.05;
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 5.6;
@@ -1830,8 +1834,6 @@ function buildSchoolBuilding() {
 }
 
 function buildParkingShelter() {
-  const steel = makeMaterial(0x42534f, 0.52, 0.48);
-  const roof = makeMaterial(0x445752, 0.48, 0.28);
   const concrete = makeMaterial(0x9fa397, 0.92);
   const line = makeMaterial(0xd9c374, 0.72);
   const parkingTexture = makePlaneTexture("#777a76", "#a1a29c", 27);
@@ -1850,27 +1852,15 @@ function buildParkingShelter() {
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX - WORLD.parkingWidth / 2 - 0.17, 0.1, WORLD.parkingZ], false);
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX + WORLD.parkingWidth / 2 + 0.17, 0.1, WORLD.parkingZ], false);
 
-  for (const xOffset of [-10.2, -5.1, 0, 5.1, 10.2]) {
-    for (const zOffset of [-10.2, 10.2]) {
-      makeBox(scene, 0.24, 5.5, 0.24, steel, [WORLD.parkingX + xOffset, 2.75, WORLD.parkingZ + zOffset], true, true);
-    }
+  for (let slot = 0; slot < PARKING_SLOT_COUNT; slot += 1) {
+    const { x, z } = getParkingSlotPosition(slot);
+    makeBox(scene, 2.4, 0.004, 0.08, line, [x, 0.018, z - 1.5], false);
+    makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
+    makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
   }
-  makeBox(scene, WORLD.parkingWidth + 1.2, 0.38, WORLD.parkingDepth - 2.4, roof, [WORLD.parkingX, 5.43, WORLD.parkingZ], true);
-  const awning = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth + 1, WORLD.parkingDepth - 2.6), new THREE.MeshStandardMaterial({ color: 0x728078, transparent: true, opacity: 0.16, side: THREE.DoubleSide, roughness: 0.38, metalness: 0.22 }));
-  awning.rotation.x = -Math.PI / 2;
-  awning.position.set(WORLD.parkingX, 5.64, WORLD.parkingZ);
-  scene.add(awning);
-
-  for (let row = 0; row < 2; row += 1) {
-    for (let slot = 0; slot < 5; slot += 1) {
-      const x = WORLD.parkingX - 7 + slot * 3.05;
-      const z = WORLD.parkingZ - 4.7 + row * 8.5;
-      makeBox(scene, 2.4, 0.004, 0.08, line, [x, 0.018, z - 1.5], false);
-      makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
-      makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
-    }
-  }
-  addSign(scene, "NHÀ XE SINH VIÊN", "KẺ VẠCH · KHÓA CỔ · ĐỂ XE ĐÚNG Ô", 14, [WORLD.parkingX, 4.28, WORLD.parkingZ - WORLD.parkingDepth / 2 + 1.9], "#2a403b");
+  makeBox(scene, 0.58, 0.5, 7.6, concrete, [14.6, 0.25, WORLD.parkingZ], false, true);
+  const parkingSign = addSign(scene, "NHÀ XE SINH VIÊN", "KẺ VẠCH · KHÓA CỔ · ĐỂ XE ĐÚNG Ô", 7, [14.6, 1.45, WORLD.parkingZ], "#2a403b");
+  parkingSign.rotation.y = -Math.PI / 2;
 }
 
 function createTree(x, z, scale = 1) {
@@ -1933,18 +1923,23 @@ function buildLandscaping() {
     createTree(x, z, scale);
   }
 
-  for (const [x, z] of [[-11, 8], [5, 15], [-7, 25], [25, 25], [-18, 31], [18, 31]]) {
+  for (const { x, z, yaw } of [
+    { x: -16.5, z: 28, yaw: Math.PI / 2 },
+    { x: -16.5, z: 42, yaw: Math.PI / 2 },
+    { x: 16.5, z: 28, yaw: -Math.PI / 2 },
+    { x: 16.5, z: 42, yaw: -Math.PI / 2 },
+  ]) {
     const bench = new THREE.Group();
     for (let index = 0; index < 4; index += 1) makeBox(bench, 0.15, 0.12, 1.8, benchWood, [-0.22 + index * 0.15, 0.57, 0], false);
     makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, -0.65], false);
     makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, 0.65], false);
     makeBox(bench, 0.12, 0.43, 1.8, benchWood, [-0.55, 0.91, 0], false);
     bench.position.set(x, 0, z);
-    bench.rotation.y = Math.PI / 2;
+    bench.rotation.y = Math.PI / 2 - yaw;
     scene.add(bench);
     benches.push({
       position: new THREE.Vector3(x, 0, z),
-      rotation: 0,
+      rotation: yaw,
       label: "Ghế sân trường",
       type: "GHẾ GỖ · KHU NGHỈ",
     });
@@ -2428,17 +2423,24 @@ function spawnStudent() {
     valid: Math.random() > 0.16,
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
-  student.slot = nextBikeSlot++ % 10;
+  student.slot = nextBikeSlot++ % PARKING_SLOT_COUNT;
   const queueOffset = waitingCount * 2.3;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
   students.push(student);
 }
 
+function getParkingSlotPosition(slot) {
+  const column = slot % PARKING_COLUMNS;
+  const row = Math.floor(slot / PARKING_COLUMNS);
+  const firstColumnX = WORLD.parkingX - ((PARKING_COLUMNS - 1) * PARKING_SLOT_SPACING) / 2;
+  return {
+    x: firstColumnX + column * PARKING_SLOT_SPACING,
+    z: WORLD.parkingZ - 4.7 + row * 8.5,
+  };
+}
+
 function nextParkingPosition(student) {
-  const slot = student.slot;
-  const column = slot % 5;
-  const row = Math.floor(slot / 5);
-  return { x: WORLD.parkingX - 6.7 + column * 3.05, z: WORLD.parkingZ - 4.7 + row * 8.5 };
+  return getParkingSlotPosition(student.slot);
 }
 
 function sendToParking(student) {
@@ -3243,13 +3245,10 @@ function drawMinimap() {
   context.strokeRect(campusTop.x, campusTop.y, 74 * scaleX, (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ) * scaleZ);
   context.strokeStyle = "#d6c477";
   context.lineWidth = 1;
-  for (let row = 0; row < 2; row += 1) {
-    for (let slot = 0; slot < 5; slot += 1) {
-      const x = WORLD.parkingX - 7 + slot * 3.05;
-      const z = WORLD.parkingZ - 4.7 + row * 8.5;
-      const topLeft = toMap(x - 1.2, z + 1.5);
-      context.strokeRect(topLeft.x, topLeft.y, 2.4 * scaleX, 3 * scaleZ);
-    }
+  for (let slot = 0; slot < PARKING_SLOT_COUNT; slot += 1) {
+    const { x, z } = getParkingSlotPosition(slot);
+    const topLeft = toMap(x - 1.2, z + 1.5);
+    context.strokeRect(topLeft.x, topLeft.y, 2.4 * scaleX, 3 * scaleZ);
   }
   drawWorldRect(WORLD.entryLaneX, WORLD.entryGateZ, 3.6, 1.5, "#9aca74");
   drawWorldRect(WORLD.exitLaneX, WORLD.entryGateZ, 3.6, 1.5, "#d5a36d");
