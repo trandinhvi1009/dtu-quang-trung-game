@@ -1309,24 +1309,21 @@ function buildStonePerimeter() {
   const sideStart = -21;
   const sideEnd = MAP_BOUNDS.maxZ;
   buildStoneFenceRun("x", sideStart, -37, -35, materials);
-  buildStoneFenceRun("x", sideStart, -17, -15, materials, { skipEndPier: true });
   buildStoneFenceRun("x", sideStart, 15, 37, materials, { skipStartPier: true });
   buildStoneFenceRun("z", -37, sideStart, sideEnd, materials);
   buildStoneFenceRun("z", 37, sideStart, sideEnd, materials);
   buildStoneFenceRun("x", sideEnd, -37, 37, materials);
-  for (const x of [-15, 15]) {
-    makeBox(scene, 0.72, 1.76, 0.72, materials.pier, [x, 0.88, sideStart], true, true);
-    makeBox(scene, 0.9, 0.14, 0.9, materials.cap, [x, 1.79, sideStart], false);
-  }
+  makeBox(scene, 0.72, 1.76, 0.72, materials.pier, [15, 0.88, sideStart], true, true);
+  makeBox(scene, 0.9, 0.14, 0.9, materials.cap, [15, 1.79, sideStart], false);
 }
 
 function buildCampusNameWall() {
   const stone = makeMaterial(0xc8bc9e, 0.9);
-  makeBox(scene, 18, 4.4, 1, stone, [-26, 2.2, -21], true, true);
+  makeBox(scene, 12.2, 2.7, 0.65, stone, [-17.4, 1.35, -21], true, true);
   const nameTexture = makeCampusNameTexture();
   const nameMaterial = new THREE.MeshStandardMaterial({ map: nameTexture, roughness: 0.82 });
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(14.7, 2.94), nameMaterial);
-  name.position.set(-25.4, 2.2, -21.53);
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 2.3), nameMaterial);
+  name.position.set(-17.4, 1.48, -21.355);
   name.rotation.y = Math.PI;
   scene.add(name);
 }
@@ -1519,10 +1516,23 @@ function buildFrontGate() {
   }
 
   const wallWingLength = 15 - pierX - pierWidth / 2;
-  for (const side of [-1, 1]) {
-    const wingX = side * (pierX + pierWidth / 2 + wallWingLength / 2);
-    makeBox(scene, wallWingLength, 0.78, 1.05, wall, [wingX, 0.39, WORLD.entryGateZ], false, true);
-    makeBox(scene, wallWingLength + 0.18, 0.14, 1.22, cap, [wingX, 0.85, WORLD.entryGateZ], false);
+  const wallWingX = pierX + pierWidth / 2 + wallWingLength / 2;
+  makeBox(scene, wallWingLength, 0.78, 1.05, wall, [wallWingX, 0.39, WORLD.entryGateZ], false, true);
+  makeBox(scene, wallWingLength + 0.18, 0.14, 1.22, cap, [wallWingX, 0.85, WORLD.entryGateZ], false);
+
+  const iron = makeMaterial(0x4a534e, 0.48, 0.44);
+  const lowerRailY = 0.97;
+  const upperRailY = 1.56;
+  const railStart = pierX + pierWidth / 2 - 0.04;
+  const railEnd = 15 - 0.72 / 2 + 0.04;
+  const railLength = railEnd - railStart;
+  const railMiddle = (railStart + railEnd) / 2;
+  makeBox(scene, railLength, 0.09, 0.1, iron, [railMiddle, lowerRailY, WORLD.entryGateZ], false, true);
+  makeBox(scene, railLength, 0.09, 0.1, iron, [railMiddle, upperRailY, WORLD.entryGateZ], false, true);
+  const picketHeight = upperRailY - lowerRailY;
+  const picketY = (upperRailY + lowerRailY) / 2;
+  for (let x = railStart + 0.45; x < railEnd - 0.3; x += 0.82) {
+    makeBox(scene, 0.075, picketHeight, 0.075, iron, [x, picketY, WORLD.entryGateZ], false, true);
   }
 
   makeBox(scene, gateWidth, 2.6, 1.4, charcoal, [0, 6.6, WORLD.entryGateZ], true, false);
