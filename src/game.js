@@ -32,14 +32,14 @@ const WORLD = {
   entryStopZ: -23,
   exitStopZ: -12,
   parkingX: 0,
-  parkingZ: 35,
-  parkingWidth: 26,
-  parkingDepth: 20,
+  parkingZ: 20,
+  parkingWidth: 19.4,
+  parkingDepth: 18,
 };
 const PARKING_COLUMNS = 7;
 const PARKING_ROWS = 2;
 const PARKING_SLOT_COUNT = PARKING_COLUMNS * PARKING_ROWS;
-const PARKING_SLOT_SPACING = 3.05;
+const PARKING_SLOT_SPACING = 2.65;
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 5.6;
@@ -1273,7 +1273,7 @@ function makeCampusNameTexture() {
 function makeCampusGateLed() {
   const canvas = document.createElement("canvas");
   canvas.width = 2048;
-  canvas.height = 300;
+  canvas.height = 280;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Không thể tạo bảng LED cổng trường.");
 
@@ -1409,26 +1409,15 @@ function buildCampusNameWall() {
   scene.add(name);
 }
 
-function addCampusNamePlaque(parent) {
-  const frameMaterial = makeMaterial(0x11191b, 0.44, 0.5);
-  const bezelMaterial = makeMaterial(0x536064, 0.42, 0.72);
-  const centerY = 8.1;
-  const screenWidth = 25.2;
-  const screenHeight = 3.45;
-  makeBox(parent, 28, 4.75, 0.42, frameMaterial, [0, centerY, -8.73], true);
-  makeBox(parent, screenWidth + 0.3, 0.15, 0.12, bezelMaterial, [0, centerY + screenHeight / 2 + 0.075, -8.965], false);
-  makeBox(parent, screenWidth + 0.3, 0.15, 0.12, bezelMaterial, [0, centerY - screenHeight / 2 - 0.075, -8.965], false);
-  makeBox(parent, 0.15, screenHeight, 0.12, bezelMaterial, [-screenWidth / 2 - 0.075, centerY, -8.965], false);
-  makeBox(parent, 0.15, screenHeight, 0.12, bezelMaterial, [screenWidth / 2 + 0.075, centerY, -8.965], false);
-
-  campusGateLed = makeCampusGateLed();
-  const display = new THREE.Mesh(
-    new THREE.PlaneGeometry(screenWidth, screenHeight),
-    new THREE.MeshBasicMaterial({ map: campusGateLed.texture, toneMapped: false }),
+function addCampusNamePlaque(parent, stoneMaterial) {
+  makeBox(parent, 28, 4.75, 0.42, stoneMaterial, [0, 8.1, -8.73], true);
+  const plaque = new THREE.Mesh(
+    new THREE.PlaneGeometry(23.4, 4.68),
+    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82 }),
   );
-  display.position.set(0, centerY, -8.955);
-  display.rotation.y = Math.PI;
-  parent.add(display);
+  plaque.position.set(1.4, 8.1, -8.96);
+  plaque.rotation.y = Math.PI;
+  parent.add(plaque);
 }
 
 function addSign(parent, text, subtitle, width, position, background) {
@@ -1631,14 +1620,15 @@ function buildFrontGate() {
   makeBox(scene, gateWidth + 0.2, 0.12, 1.5, gold, [0, 5.3, WORLD.entryGateZ - 0.02], false);
   makeBox(scene, gateWidth + 0.2, 0.12, 1.5, gold, [0, 7.78, WORLD.entryGateZ - 0.02], false);
 
-  const gateNameMaterial = new THREE.MeshStandardMaterial({
-    map: makeCampusNameTexture(),
-    roughness: 0.82,
-  });
-  const gateName = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.6), gateNameMaterial);
-  gateName.position.set(0, 6.6, WORLD.entryGateZ - 0.82);
-  gateName.rotation.y = Math.PI;
-  scene.add(gateName);
+  campusGateLed = makeCampusGateLed();
+  const gateLedWidth = 19;
+  const gateLed = new THREE.Mesh(
+    new THREE.PlaneGeometry(gateLedWidth, 2.6),
+    new THREE.MeshBasicMaterial({ map: campusGateLed.texture, toneMapped: false, side: THREE.DoubleSide }),
+  );
+  gateLed.position.set(0, 6.6, WORLD.entryGateZ - 0.72);
+  gateLed.rotation.y = Math.PI;
+  scene.add(gateLed);
 
   for (const laneX of [WORLD.entryLaneX, WORLD.exitLaneX]) {
     makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [laneX, 0.02, WORLD.entryGateZ - 1.0], false);
@@ -1819,19 +1809,20 @@ function buildSchoolBuilding() {
     const entranceBounds = new THREE.Box3().setFromObject(entrance);
     const dimensions = bounds.getSize(new THREE.Vector3());
     const scale = Math.min(
-      0.66,
-      (MAP_BOUNDS.maxX - MAP_BOUNDS.minX - 10) / dimensions.x,
-      70 / dimensions.z,
+      0.54,
+      (MAP_BOUNDS.maxX - MAP_BOUNDS.minX - 18) / dimensions.x,
+      62 / dimensions.z,
     );
     const entranceCenter = entranceBounds.getCenter(new THREE.Vector3());
     const buildingCenter = bounds.getCenter(new THREE.Vector3());
     const rotationY = entranceCenter.z > buildingCenter.z ? Math.PI : 0;
+    const rotatedBuildingCenter = buildingCenter.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY);
     const rotatedEntrance = entranceCenter.applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY);
     const building = new THREE.Group();
     building.name = "DuyTanRoundedUSchool";
     building.rotation.y = rotationY;
     building.scale.setScalar(scale);
-    building.position.set(-rotatedEntrance.x * scale, 0, WORLD.entryGateZ - rotatedEntrance.z * scale);
+    building.position.set(-rotatedBuildingCenter.x * scale, 0, WORLD.entryGateZ - rotatedEntrance.z * scale);
     scene.add(building);
 
     building.updateMatrixWorld(true);
@@ -1858,10 +1849,22 @@ function buildSchoolBuilding() {
         jumpable: false,
       });
     }
+    let parkingSignMountBounds = null;
+    let parkingSignMountDistance = Infinity;
+    const parkingSignTargetX = WORLD.parkingX + WORLD.parkingWidth / 2 + 0.2;
     source.traverse((object) => {
       if (object.name !== "Bridge_Support_Column" && object.name !== "Bridge_Pier_Plinth") return;
       const supportBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
       if (supportBounds.isEmpty()) return;
+      if (object.name === "Bridge_Support_Column") {
+        const center = supportBounds.getCenter(new THREE.Vector3());
+        const distance = (center.x - parkingSignTargetX) ** 2 + (center.z - WORLD.parkingZ) ** 2;
+        if (distance < parkingSignMountDistance
+          || (distance === parkingSignMountDistance && center.z < parkingSignMountBounds.getCenter(new THREE.Vector3()).z)) {
+          parkingSignMountBounds = supportBounds;
+          parkingSignMountDistance = distance;
+        }
+      }
       playerColliders.push({
         kind: "box",
         minX: supportBounds.min.x,
@@ -1899,6 +1902,20 @@ function buildSchoolBuilding() {
       instances.instanceMatrix.needsUpdate = true;
       building.add(instances);
     }
+    if (!parkingSignMountBounds) throw new Error("Model trường thiếu trụ để gắn bảng tên nhà xe.");
+    const parkingSignMountCenter = parkingSignMountBounds.getCenter(new THREE.Vector3());
+    const parkingSignY = Math.min(
+      parkingSignMountBounds.max.y - 0.45,
+      Math.max(parkingSignMountBounds.min.y + 1.5, 2.4),
+    );
+    addSign(
+      scene,
+      "NHÀ XE",
+      "DÀNH CHO SINH VIÊN",
+      2.2,
+      [parkingSignMountCenter.x, parkingSignY, parkingSignMountBounds.min.z - 0.035],
+      "#2a403b",
+    );
     schoolTemplate = null;
     return;
   }
@@ -1949,7 +1966,7 @@ function buildSchoolBuilding() {
   }
   tower.position.set(0, 0, 0);
 
-  addCampusNamePlaque(building);
+  addCampusNamePlaque(building, warmStone);
   for (let index = 0; index < 7; index += 1) {
     makeBox(building, 0.72, 5.4, 0.7, warmStone, [-11 + index * 3.67, 2.7, -8.8], true);
   }
@@ -1973,7 +1990,7 @@ function buildParkingShelter() {
   lot.position.set(WORLD.parkingX, 0.015, WORLD.parkingZ);
   lot.receiveShadow = true;
   scene.add(lot);
-  const curbRun = WORLD.parkingWidth + 1.2;
+  const curbRun = WORLD.parkingWidth + 0.6;
   const curbDepth = WORLD.parkingDepth + 0.2;
   makeBox(scene, curbRun, 0.19, 0.35, concrete, [WORLD.parkingX, 0.1, WORLD.parkingZ - WORLD.parkingDepth / 2 - 0.17], false);
   makeBox(scene, curbRun, 0.19, 0.35, concrete, [WORLD.parkingX, 0.1, WORLD.parkingZ + WORLD.parkingDepth / 2 + 0.17], false);
@@ -1986,9 +2003,6 @@ function buildParkingShelter() {
     makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
     makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
   }
-  makeBox(scene, 0.58, 0.5, 7.6, concrete, [14.6, 0.25, WORLD.parkingZ], false, true);
-  const parkingSign = addSign(scene, "NHÀ XE SINH VIÊN", "KẺ VẠCH · KHÓA CỔ · ĐỂ XE ĐÚNG Ô", 7, [14.6, 1.45, WORLD.parkingZ], "#2a403b");
-  parkingSign.rotation.y = -Math.PI / 2;
 }
 
 function createTree(x, z, scale = 1) {
@@ -2030,9 +2044,11 @@ function buildLandscaping() {
   const centerGeometry = new THREE.SphereGeometry(0.055, 8, 6);
   const leafGeometry = new THREE.SphereGeometry(0.12, 8, 6);
   const treeLocations = [
-    [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [-29, 5, 1.2],
-    [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 31, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
-    [-29, -4, 1.05], [29, -6, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
+    [-32, -12, 0.95], [32, -12, 0.95],
+    [-32, 5, 1], [32, 5, 1],
+    [-32, 22, 1.05], [32, 22, 1.05],
+    [-32, 39, 1.05], [32, 39, 1.05],
+    [-32, 56, 0.95], [32, 56, 0.95],
   ];
   for (const [x, z, scale] of treeLocations) {
     const potSize = 2.4;
@@ -2052,10 +2068,10 @@ function buildLandscaping() {
   }
 
   for (const { x, z, yaw } of [
-    { x: -16.5, z: 28, yaw: Math.PI / 2 },
-    { x: -16.5, z: 42, yaw: Math.PI / 2 },
-    { x: 16.5, z: 28, yaw: -Math.PI / 2 },
-    { x: 16.5, z: 42, yaw: -Math.PI / 2 },
+    { x: -7.5, z: 4, yaw: Math.PI / 2 },
+    { x: -7.5, z: 34, yaw: Math.PI / 2 },
+    { x: 7.5, z: 4, yaw: -Math.PI / 2 },
+    { x: 7.5, z: 34, yaw: -Math.PI / 2 },
   ]) {
     const bench = new THREE.Group();
     for (let index = 0; index < 4; index += 1) makeBox(bench, 0.15, 0.12, 1.8, benchWood, [-0.22 + index * 0.15, 0.57, 0], false);
@@ -2074,7 +2090,11 @@ function buildLandscaping() {
   }
 
   for (const [x, z] of [
-    [-27, -10], [27, -10], [-25, 12], [-24, 31], [24, 32],
+    [-32, -3], [32, -3],
+    [-32, 14], [32, 14],
+    [-32, 31], [32, 31],
+    [-32, 48], [32, 48],
+    [-32, 64], [32, 64],
   ]) {
     makeBox(scene, 2.8, 0.24, 1.1, planter, [x, 0.12, z], false, true);
     makeBox(scene, 2.56, 0.1, 0.88, flowerSoil, [x, 0.28, z], false);
@@ -2112,11 +2132,13 @@ function buildCampusDetails() {
   const white = makeMaterial(0xe1dfd0, 0.78);
   const pole = makeMaterial(0x56635d, 0.46, 0.45);
   const lampLocations = [
-    [-9, -13], [9, -13],
-    [-9, 3], [9, 3],
-    [-9, 19], [9, 19],
-    [-15, 25], [15, 25],
-    [-15, 45], [15, 45],
+    [-8.5, -14], [8.5, -14],
+    [-8.8, -1], [8.8, -1],
+    [-8.8, 37], [8.8, 37],
+    [-32, 8], [32, 8],
+    [-32, 25], [32, 25],
+    [-32, 42], [32, 42],
+    [-32, 60], [32, 60],
   ];
   for (const [x, z] of lampLocations) {
     makeCylinder(scene, 0.17, 0.2, 0.3, pole, [x, 0.15, z], 12);
@@ -2609,8 +2631,8 @@ function sendToParking(student) {
   const parking = nextParkingPosition(student);
   setRoute(student, [
     { x: WORLD.entryLaneX, z: -9 },
-    { x: 0, z: 8 },
-    { x: 0, z: 18 },
+    { x: WORLD.parkingX, z: WORLD.parkingZ - 12 },
+    { x: WORLD.parkingX, z: WORLD.parkingZ - 2 },
     parking,
   ], "toParking");
 }
@@ -2630,7 +2652,7 @@ function startStudentDeparture(automatic = false) {
     student.bike.rotation.y = 0;
     const queueZ = WORLD.exitStopZ + index * 2.2;
     setRoute(student, [
-      { x: 0, z: 12 },
+      { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
       { x: WORLD.exitLaneX, z: -5 },
       { x: WORLD.exitLaneX, z: queueZ },
     ], "toExit");
