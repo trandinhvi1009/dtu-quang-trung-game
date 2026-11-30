@@ -538,6 +538,7 @@ const touchKeys = new Set();
 const students = [];
 const employees = [];
 const nightLights = [];
+let nightGlowTexture = null;
 const characterTemplates = {};
 const bikeTemplates = {};
 const desiredDirection = new THREE.Vector3();
@@ -1435,9 +1436,62 @@ function addNightLight(parent, color, intensity, distance, position, bulbMateria
   light.position.set(position[0], position[1], position[2]);
   light.userData.nightIntensity = intensity;
   light.userData.bulbMaterial = bulbMaterial;
+  const glowMaterial = new THREE.SpriteMaterial({
+    map: nightGlowTexture || createNightGlowTexture(),
+    color,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+    toneMapped: false,
+  });
+  const glow = new THREE.Sprite(glowMaterial);
+  glow.position.copy(light.position);
+  const glowSize = Math.max(1.3, Math.min(3, distance * 0.2));
+  glow.scale.set(glowSize, glowSize, 1);
+  glow.visible = false;
+  light.userData.glow = glow;
+  const groundGlowMaterial = new THREE.MeshBasicMaterial({
+    map: nightGlowTexture,
+    color,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const groundGlow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), groundGlowMaterial);
+  groundGlow.rotation.x = -Math.PI / 2;
+  groundGlow.position.set(position[0], 0.035, position[2]);
+  const groundGlowSize = Math.max(1.9, Math.min(5.4, distance * 0.34));
+  groundGlow.scale.set(groundGlowSize, groundGlowSize, 1);
+  groundGlow.visible = false;
+  light.userData.groundGlow = groundGlow;
   parent.add(light);
+  parent.add(glow);
+  parent.add(groundGlow);
   nightLights.push(light);
   return light;
+}
+
+function createNightGlowTexture() {
+  if (nightGlowTexture) return nightGlowTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(64, 64, 2, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(255, 249, 226, 1)");
+  gradient.addColorStop(0.16, "rgba(255, 224, 157, 0.78)");
+  gradient.addColorStop(0.48, "rgba(255, 190, 105, 0.24)");
+  gradient.addColorStop(1, "rgba(255, 170, 80, 0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  nightGlowTexture = new THREE.CanvasTexture(canvas);
+  nightGlowTexture.colorSpace = THREE.SRGBColorSpace;
+  return nightGlowTexture;
 }
 
 function buildCampus() {
@@ -2155,7 +2209,7 @@ function buildCampusDetails() {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), bulbMaterial);
     bulb.position.set(x, 5.98, z);
     scene.add(bulb);
-    addNightLight(scene, 0xffdfae, 1.15, 15, [x, 5.9, z], bulbMaterial);
+    addNightLight(scene, 0xffdfae, 2.4, 18, [x, 5.9, z], bulbMaterial);
   }
 }
 
@@ -2415,7 +2469,7 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
   const clips = template?.animations || [];
   const actions = {};
   if (mixer) {
-    for (const label of ["idle", "walk", "run"]) {
+    for (const label of ["idle", "walk", "run", "sit"]) {
       const clip = clips.find((entry) => entry.name.toLowerCase().includes(label)) ||
         (label === "idle" ? clips.find((entry) => /stand|breath/i.test(entry.name)) : null);
       if (clip) actions[label] = mixer.clipAction(clip);
@@ -2841,6 +2895,7 @@ function sitOnBench(bench) {
   sitting = true;
   activeBench = bench;
   jumpVelocity = 0;
+  seatedVisual.userData.startSeatedAnimation?.();
   player.position.copy(bench.position);
   yaw = bench.rotation;
   pitch = 0;
@@ -3171,6 +3226,35 @@ function createPlayer() {
 function createSeatedGuardVisual() {
   if (characterTemplates.guard) {
     const visual = createCharacterVisual("guard", true, { hatYOffset: -0.43, bodyYOffset: -0.08, showUniformOverlay: false });
+    const sitAction = visual.actions.sit;
+    if (sitAction) {
+      visual.activeAction?.stop();
+      sitAction.setLoop(THREE.LoopOnce, 1);
+      sitAction.clampWhenFinished = true;
+      sitAction.reset();
+      sitAction.play();
+      sitAction.paused = true;
+      visual.activeAction = sitAction;
+      visual.root.userData.animationVisual = visual;
+      visual.root.userData.startSeatedAnimation = () => {
+        sitAction.reset();
+        sitAction.setLoop(THREE.LoopOnce, 1);
+        sitAction.clampWhenFinished = true;
+        sitAction.play();
+      };
+      visual.root.userData.seatedGear = visual.gear;
+      visual.root.userData.gearOptions = {
+        hatYOffset: visual.gearHatYOffset,
+        bodyYOffset: visual.gearBodyYOffset,
+        showUniformOverlay: visual.gearShowUniformOverlay,
+        positionY: 0,
+        rotationY: Math.PI,
+      };
+      visual.root.userData.facesPositiveZ = true;
+      visual.root.userData.usesSharedModel = true;
+      return visual.root;
+    }
+
     const model = visual.model;
     const hips = model.getObjectByName("Hips");
     const spine = model.getObjectByName("Spine");
@@ -3551,6 +3635,10 @@ function updateWorldLighting(minutes) {
   for (const light of nightLights) {
     light.intensity = light.userData.nightIntensity * nightStrength;
     light.visible = nightStrength > 0.08;
+    light.userData.glow.visible = light.visible;
+    light.userData.glow.material.opacity = nightStrength * 0.82;
+    light.userData.groundGlow.visible = light.visible;
+    light.userData.groundGlow.material.opacity = nightStrength * 0.34;
     if (light.userData.bulbMaterial) light.userData.bulbMaterial.emissiveIntensity = nightStrength * 2.4;
   }
 
@@ -3651,6 +3739,7 @@ function animate() {
     }
   }
   playerVisual?.update(delta);
+  if (sitting) seatedVisual?.userData.animationVisual?.update(delta);
   cameraUpdate();
   mapTimer += delta;
   if (mapTimer > 0.18 && running) {
@@ -3762,7 +3851,7 @@ async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
     ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb"],
-    ["character", "guard", "./assets/models/SecurityGuard_GameReady.glb"],
+    ["character", "guard", "./assets/models/SecurityGuard_Animated.glb"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
     ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
