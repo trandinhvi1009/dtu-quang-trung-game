@@ -44,6 +44,9 @@ const PARKING_SLOT_SPACING = 3.05;
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 5.6;
 const GUARD_OFFICE_DEPTH = 5.4;
+const GATE_PIER_HEIGHT = 7.9;
+const CAMPUS_NAME_WALL_X = -17.4;
+const CAMPUS_NAME_WALL_WIDTH = 12.2;
 const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 68 };
 const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
@@ -490,6 +493,7 @@ let storageAvailable = true;
 let renderer;
 let scene;
 let camera;
+let campusGateLed;
 let hemisphereLight;
 let sunLight;
 let moonLight;
@@ -1266,6 +1270,58 @@ function makeCampusNameTexture() {
   return texture;
 }
 
+function makeCampusGateLed() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 300;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Không thể tạo bảng LED cổng trường.");
+
+  const message = "CHÀO MỪNG SINH VIÊN ĐẾN VỚI ĐẠI HỌC DUY TÂN CƠ SỞ 03 QUANG TRUNG";
+  context.font = "700 88px 'Be Vietnam Pro', Arial, sans-serif";
+  const messageWidth = context.measureText(message).width;
+  const gap = 130;
+  const loopWidth = messageWidth + gap;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  let offset = 0;
+  let refreshTimer = 0;
+  const draw = () => {
+    context.fillStyle = "#03090b";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "rgba(31, 255, 202, 0.13)";
+    for (let x = 8; x < canvas.width; x += 12) {
+      for (let y = 8; y < canvas.height; y += 12) context.fillRect(x, y, 3, 3);
+    }
+
+    context.font = "700 88px 'Be Vietnam Pro', Arial, sans-serif";
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    context.fillStyle = "#8fffe5";
+    context.shadowColor = "#27ffd0";
+    context.shadowBlur = 20;
+    const textX = canvas.width - offset;
+    context.fillText(message, textX, canvas.height / 2);
+    context.fillText(message, textX + loopWidth, canvas.height / 2);
+    context.shadowBlur = 0;
+  };
+
+  draw();
+  return {
+    texture,
+    update(delta) {
+      offset = (offset + delta * 105) % loopWidth;
+      refreshTimer += delta;
+      if (refreshTimer < 1 / 30) return;
+      refreshTimer %= 1 / 30;
+      draw();
+      texture.needsUpdate = true;
+    },
+  };
+}
+
 function buildStoneFenceRun(axis, fixed, start, end, materials, { skipStartPier = false, skipEndPier = false } = {}) {
   const horizontal = axis === "x";
   const length = end - start;
@@ -1308,7 +1364,7 @@ function buildStonePerimeter() {
   };
   const sideStart = -21;
   const sideEnd = MAP_BOUNDS.maxZ;
-  buildStoneFenceRun("x", sideStart, -37, -35, materials);
+  buildStoneFenceRun("x", sideStart, -37, CAMPUS_NAME_WALL_X - CAMPUS_NAME_WALL_WIDTH / 2, materials);
   buildStoneFenceRun("x", sideStart, 15, 37, materials, { skipStartPier: true });
   buildStoneFenceRun("z", -37, sideStart, sideEnd, materials);
   buildStoneFenceRun("z", 37, sideStart, sideEnd, materials);
@@ -1319,24 +1375,60 @@ function buildStonePerimeter() {
 
 function buildCampusNameWall() {
   const stone = makeMaterial(0xc8bc9e, 0.9);
-  makeBox(scene, 12.2, 2.7, 0.65, stone, [-17.4, 1.35, -21], true, true);
+  const boardWidth = 11.5;
+  const boardHeight = 2.3;
+  const boardTop = GATE_PIER_HEIGHT * 2 / 3;
+  const wallHeight = boardTop + 0.2;
+  const halfWallWidth = CAMPUS_NAME_WALL_WIDTH / 2;
+  const cornerRadius = 0.55;
+  const wallShape = new THREE.Shape();
+  wallShape.moveTo(-halfWallWidth, 0);
+  wallShape.lineTo(halfWallWidth, 0);
+  wallShape.lineTo(halfWallWidth, wallHeight - cornerRadius);
+  wallShape.quadraticCurveTo(halfWallWidth, wallHeight, halfWallWidth - cornerRadius, wallHeight);
+  wallShape.lineTo(-halfWallWidth + cornerRadius, wallHeight);
+  wallShape.quadraticCurveTo(-halfWallWidth, wallHeight, -halfWallWidth, wallHeight - cornerRadius);
+  wallShape.closePath();
+
+  stone.side = THREE.DoubleSide;
+  const wall = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(wallShape, { depth: 0.65, bevelEnabled: false, curveSegments: 8 }),
+    stone,
+  );
+  wall.position.set(CAMPUS_NAME_WALL_X, 0, -21.325);
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  scene.add(wall);
+  blockingObjects.push(wall);
+
   const nameTexture = makeCampusNameTexture();
   const nameMaterial = new THREE.MeshStandardMaterial({ map: nameTexture, roughness: 0.82 });
-  const name = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 2.3), nameMaterial);
-  name.position.set(-17.4, 1.48, -21.355);
+  const name = new THREE.Mesh(new THREE.PlaneGeometry(boardWidth, boardHeight), nameMaterial);
+  name.position.set(CAMPUS_NAME_WALL_X, wallHeight / 2, -21.355);
   name.rotation.y = Math.PI;
   scene.add(name);
 }
 
-function addCampusNamePlaque(parent, stoneMaterial) {
-  makeBox(parent, 28, 4.75, 0.42, stoneMaterial, [0, 8.1, -8.73], true);
-  const plaque = new THREE.Mesh(
-    new THREE.PlaneGeometry(23.4, 4.68),
-    new THREE.MeshStandardMaterial({ map: makeCampusNameTexture(), roughness: 0.82 }),
+function addCampusNamePlaque(parent) {
+  const frameMaterial = makeMaterial(0x11191b, 0.44, 0.5);
+  const bezelMaterial = makeMaterial(0x536064, 0.42, 0.72);
+  const centerY = 8.1;
+  const screenWidth = 25.2;
+  const screenHeight = 3.45;
+  makeBox(parent, 28, 4.75, 0.42, frameMaterial, [0, centerY, -8.73], true);
+  makeBox(parent, screenWidth + 0.3, 0.15, 0.12, bezelMaterial, [0, centerY + screenHeight / 2 + 0.075, -8.965], false);
+  makeBox(parent, screenWidth + 0.3, 0.15, 0.12, bezelMaterial, [0, centerY - screenHeight / 2 - 0.075, -8.965], false);
+  makeBox(parent, 0.15, screenHeight, 0.12, bezelMaterial, [-screenWidth / 2 - 0.075, centerY, -8.965], false);
+  makeBox(parent, 0.15, screenHeight, 0.12, bezelMaterial, [screenWidth / 2 + 0.075, centerY, -8.965], false);
+
+  campusGateLed = makeCampusGateLed();
+  const display = new THREE.Mesh(
+    new THREE.PlaneGeometry(screenWidth, screenHeight),
+    new THREE.MeshBasicMaterial({ map: campusGateLed.texture, toneMapped: false }),
   );
-  plaque.position.set(1.4, 8.1, -8.96);
-  plaque.rotation.y = Math.PI;
-  parent.add(plaque);
+  display.position.set(0, centerY, -8.955);
+  display.rotation.y = Math.PI;
+  parent.add(display);
 }
 
 function addSign(parent, text, subtitle, width, position, background) {
@@ -1503,7 +1595,7 @@ function buildFrontGate() {
   const wall = makeMaterial(0x9b947f, 0.94);
   const cap = makeMaterial(0xd0c3a4, 0.82);
   const pierWidth = 1.6;
-  const pierHeight = 7.9;
+  const pierHeight = GATE_PIER_HEIGHT;
   const pierDepth = 1.25;
   const pierX = 10.5;
   const gateWidth = pierX * 2 + pierWidth;
@@ -1857,7 +1949,7 @@ function buildSchoolBuilding() {
   }
   tower.position.set(0, 0, 0);
 
-  addCampusNamePlaque(building, warmStone);
+  addCampusNamePlaque(building);
   for (let index = 0; index < 7; index += 1) {
     makeBox(building, 0.72, 5.4, 0.7, warmStone, [-11 + index * 3.67, 2.7, -8.8], true);
   }
@@ -3504,6 +3596,7 @@ function animate() {
   requestAnimationFrame(animate);
   const frameDelta = clock.getDelta();
   const delta = Math.min(frameDelta, 0.05);
+  campusGateLed?.update(delta);
   if (running) {
     if (sleeping) {
       sleepTimer += delta;
