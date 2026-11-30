@@ -131,6 +131,7 @@
                 <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, ngồi / ngủ ở giường</span></div>
                 <div><kbd data-key-hint="camera">V</kbd><span>Đổi góc nhìn thứ nhất / thứ ba</span></div>
                 <div><kbd data-key-hint="missions">J</kbd><span>Mở nhiệm vụ</span></div>
+                <div><kbd data-key-hint="map">M</kbd><span>Mở bản đồ toàn khuôn viên</span></div>
                 <div><kbd data-key-hint="shop">B</kbd><span>Mở cửa hàng</span></div>
                 <div><kbd data-key-hint="inventory">I</kbd><span>Mở tủ đồ</span></div>
               </div>
@@ -167,16 +168,6 @@
         </nav>
       </header>
 
-      <section id="shift-card" class="shift-card hud-card" aria-live="polite">
-        <div class="shift-card-top"><span id="shift-sky-icon" class="shift-sky-icon" aria-hidden="true">☀</span><span class="hud-card-title">THỜI GIAN TRONG NGÀY</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="thời gian trong ngày" aria-controls="shift-card-content" aria-expanded="true" aria-label="Thu gọn thời gian trong ngày">−</button></div>
-        <div class="shift-time-display"><strong id="shift-clock">07:30</strong><span id="shift-day">NGÀY 1</span><span id="shift-period">BUỔI SÁNG</span></div>
-        <div class="shift-time-track" role="progressbar" aria-label="Tiến trình thời gian trong ngày" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="450"><span id="shift-time-fill"></span></div>
-        <div id="shift-card-content">
-          <p id="shift-objective">Đến gần cổng vào để bắt đầu kiểm tra thẻ sinh viên.</p>
-          <div class="shift-next"><span class="shift-next-icon">↳</span><span id="shift-next-text">Nhiệm vụ kế tiếp: kiểm tra 3 thẻ sinh viên</span></div>
-        </div>
-      </section>
-
       <section id="sleep-transition" class="sleep-transition" aria-live="polite" hidden>
         <div class="sleep-transition-card">
           <span class="sleep-moon" aria-hidden="true">☾</span>
@@ -186,13 +177,12 @@
         </div>
       </section>
 
-      <section class="mini-map-wrap hud-card" aria-label="Bản đồ khuôn viên">
-        <div class="map-heading"><span class="hud-card-title">TỔNG QUAN KHUÔN VIÊN</span><span class="map-live">● LIVE</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="tổng quan khuôn viên" aria-controls="campus-overview-content" aria-expanded="true" aria-label="Thu gọn tổng quan khuôn viên">−</button></div>
-        <div id="campus-overview-content">
-          <canvas id="minimap" width="320" height="260"></canvas>
-          <div class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></div>
-        </div>
-      </section>
+      <div id="map-backdrop" class="map-backdrop" aria-hidden="true"></div>
+      <button id="map-toggle" class="mini-map-wrap hud-card" type="button" data-hotkey="map" aria-label="Mở bản đồ toàn khuôn viên (M)" aria-expanded="false">
+        <span class="map-heading"><span class="hud-card-title">MAP</span><span class="map-expanded-hint">NHẤN PHÍM ĐỂ ĐÓNG</span><kbd data-key-hint="map">M</kbd></span>
+        <canvas id="minimap" width="320" height="320"></canvas>
+        <span class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></span>
+      </button>
 
       <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i></div>
       <div id="interaction-prompt" class="interaction-prompt" aria-live="polite"></div>
@@ -202,16 +192,17 @@
         <span class="target-distance" id="target-distance">2.4m</span>
       </div>
 
-      <aside id="mission-peek" class="mission-peek hud-card">
-        <div class="peek-heading"><span class="hud-card-title">CA TRỰC HÔM NAY</span><button class="hud-card-toggle" type="button" data-card-toggle data-card-name="ca trực hôm nay" aria-controls="mission-peek-content" aria-expanded="true" aria-label="Thu gọn ca trực hôm nay">−</button><button id="open-missions" class="text-button">CHI TIẾT ↗</button></div>
-        <div id="mission-peek-content">
-          <div id="peek-missions"></div>
-          <button id="call-students" class="button button-quiet"><span>☀</span> BẮT ĐẦU TAN HỌC</button>
-        </div>
+      <aside id="mission-peek" class="mission-peek hud-card" aria-label="Giờ hiện tại và nhiệm vụ">
+        <div class="mission-clock"><strong id="shift-clock">07:30</strong></div>
+        <button id="open-missions" class="mission-launch" type="button" data-hotkey="missions" aria-label="Mở tất cả nhiệm vụ (J)">
+          <span class="mission-launch-icon" aria-hidden="true">☷</span>
+          <span class="mission-launch-copy"><strong>NHIỆM VỤ</strong><small id="mission-progress-count">0 / 4 HOÀN THÀNH</small></span>
+          <kbd data-key-hint="missions">J</kbd>
+        </button>
       </aside>
 
       <div class="scene-caption"><span class="caption-line"></span><span>ĐẠI HỌC DUY TÂN · CƠ SỞ QUANG TRUNG</span></div>
-      <div class="controls-hint"><kbd data-key-hint="movement">W / A / S / D</kbd> DI CHUYỂN <span>·</span> <kbd data-key-hint="sprint">SHIFT</kbd> CHẠY <span>·</span> <kbd data-key-hint="jump">SPACE</kbd> NHẢY <span>·</span> <kbd data-key-hint="interact">E</kbd> TƯƠNG TÁC <span>·</span> <kbd data-key-hint="camera">V</kbd> GÓC NHÌN</div>
+      <div class="controls-hint"><kbd data-key-hint="movement">W / A / S / D</kbd> DI CHUYỂN <span>·</span> <kbd data-key-hint="sprint">SHIFT</kbd> CHẠY <span>·</span> <kbd data-key-hint="jump">SPACE</kbd> NHẢY <span>·</span> <kbd data-key-hint="interact">E</kbd> TƯƠNG TÁC <span>·</span> <kbd data-key-hint="camera">V</kbd> GÓC NHÌN <span>·</span> <kbd data-key-hint="map">M</kbd> MAP</div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
       <div id="loading-error" class="loading-error" role="status"></div>
 

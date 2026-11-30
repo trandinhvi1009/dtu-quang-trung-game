@@ -140,6 +140,7 @@ const KEY_BINDING_SECTIONS = [
       { id: "missions", label: "Mở nhiệm vụ" },
       { id: "shop", label: "Mở cửa hàng" },
       { id: "inventory", label: "Mở tủ đồ" },
+      { id: "map", label: "Mở bản đồ toàn khuôn viên" },
     ],
   },
 ];
@@ -156,6 +157,7 @@ const DEFAULT_KEY_BINDINGS = {
   interact: ["KeyE"],
   camera: ["KeyV"],
   missions: ["KeyJ"],
+  map: ["KeyM"],
   shop: ["KeyB"],
   inventory: ["KeyI"],
 };
@@ -201,7 +203,10 @@ function readKeyBindings() {
     const bindings = {};
     const assignedCodes = new Set();
     for (const { id } of KEY_BINDING_ACTIONS) {
-      const codes = loaded[id];
+      const mapKeys = ["KeyM", ...Array.from({ length: 26 }, (_, index) => `Key${String.fromCharCode(65 + index)}`)];
+      const codes = id === "map" && loaded[id] === undefined
+        ? [mapKeys.find((code) => !assignedCodes.has(code)) || "Digit0"]
+        : loaded[id];
       if (!Array.isArray(codes) || codes.length < 1 || codes.length > 2
         || new Set(codes).size !== codes.length
         || codes.some((code) => typeof code !== "string" || !isRebindableKeyCode(code))
@@ -411,8 +416,11 @@ function updateKeyHintLabels() {
   });
   document.querySelectorAll("[data-hotkey]").forEach((button) => {
     const actionId = button.dataset.hotkey;
-    const label = { missions: "Nhiệm vụ", shop: "Cửa hàng", inventory: "Tủ đồ" }[actionId];
+    const label = { missions: "Nhiệm vụ", map: "Bản đồ", shop: "Cửa hàng", inventory: "Tủ đồ" }[actionId];
     if (label) button.title = `${label} (${getKeyBindingLabel(actionId)})`;
+    if (actionId === "map") {
+      button.setAttribute("aria-label", `${mapExpanded ? "Đóng" : "Mở"} bản đồ toàn khuôn viên (${getKeyBindingLabel(actionId)}${mapExpanded ? " hoặc Esc" : ""})`);
+    }
   });
 }
 
@@ -501,6 +509,7 @@ let pointerLocked = false;
 let running = false;
 let assetsReady = false;
 let currentPanel = "";
+let mapExpanded = false;
 let pendingKeyBinding = "";
 let sitting = false;
 let sleeping = false;
@@ -778,16 +787,10 @@ function missionMarkup(mission) {
 }
 
 function renderMissionPeek() {
-  const peek = $("#peek-missions");
-  if (!peek) return;
-  peek.innerHTML = missions.slice(0, 3).map((mission) => {
-    const value = missionValue(mission);
-    const done = Boolean(save.completed[mission.id]);
-    return `<div class="peek-row${done ? " is-done" : ""}">
-      <span class="peek-mark">${done ? "✓" : mission.icon}</span>
-      <span>${mission.name}</span><span class="peek-progress">${value}/${mission.target}</span>
-    </div>`;
-  }).join("");
+  const progress = $("#mission-progress-count");
+  if (!progress) return;
+  const completed = missions.filter((mission) => Boolean(save.completed[mission.id])).length;
+  progress.textContent = `${completed} / ${missions.length} HOÀN THÀNH`;
 }
 
 function renderShop() {
@@ -830,7 +833,7 @@ function renderInventory() {
 function renderPanel(kind) {
   const content = $("#panel-content");
   const titles = {
-    missions: ["CA TRỰC HÔM NAY", "Nhiệm vụ hôm nay"],
+    missions: ["NHIỆM VỤ", "Nhiệm vụ hôm nay"],
     shop: ["CỬA HÀNG KHUÔN VIÊN", "Cửa hàng"],
     inventory: ["TRANG BỊ CÁ NHÂN", "Tủ đồ"],
     settings: ["TÙY CHỈNH TRÒ CHƠI", "Cài đặt"],
@@ -1009,6 +1012,7 @@ function resetProgress() {
 }
 
 function openPanel(kind) {
+  if (mapExpanded) setMapExpanded(false);
   currentPanel = kind;
   document.exitPointerLock?.();
   $("#panel").classList.add("is-visible");
@@ -1022,9 +1026,23 @@ function closePanel() {
   $("#panel-backdrop").classList.remove("is-visible");
 }
 
+function setMapExpanded(expanded) {
+  if (expanded && currentPanel) closePanel();
+  if (mapExpanded === expanded) return;
+  mapExpanded = expanded;
+  document.exitPointerLock?.();
+  const mapToggle = $("#map-toggle");
+  mapToggle.classList.toggle("is-expanded", expanded);
+  mapToggle.setAttribute("aria-expanded", String(expanded));
+  mapToggle.setAttribute("aria-label", `${expanded ? "Đóng" : "Mở"} bản đồ toàn khuôn viên (${getKeyBindingLabel("map")}${expanded ? " hoặc Esc" : ""})`);
+  const mapBackdrop = $("#map-backdrop");
+  mapBackdrop.classList.toggle("is-visible", expanded);
+  mapBackdrop.setAttribute("aria-hidden", String(!expanded));
+  if (expanded) drawMinimap();
+}
+
 function showGameHud() {
   $("#hud").classList.add("is-visible");
-  $("#shift-card").classList.add("is-visible");
   $(".mini-map-wrap").classList.add("is-visible");
   $("#mission-peek").classList.add("is-visible");
   $(".crosshair").classList.add("is-visible");
@@ -2812,6 +2830,7 @@ function updateInteractionUI() {
 function interact() {
   if (!running) return;
   if (sleeping) return;
+  if (mapExpanded) return;
   if (sitting) {
     standFromBench();
     return;
@@ -3222,7 +3241,7 @@ function resize() {
 }
 
 function updatePlayer(delta) {
-  if (!running || currentPanel || sitting || !player) return;
+  if (!running || currentPanel || mapExpanded || sitting || !player) return;
   const supportHeight = getPlayerSupportHeight(player.position.x, player.position.z);
   if (jumpVelocity !== 0 || player.position.y > supportHeight) {
     player.position.y = Math.max(supportHeight, player.position.y + jumpVelocity * delta);
@@ -3268,19 +3287,24 @@ function drawMinimap() {
   const width = canvasMap.width;
   const height = canvasMap.height;
   const padding = 12;
-  const scaleX = (width - padding * 2) / (MAP_BOUNDS.maxX - MAP_BOUNDS.minX);
-  const scaleZ = (height - padding * 2) / (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ);
+  const worldWidth = MAP_BOUNDS.maxX - MAP_BOUNDS.minX;
+  const worldDepth = MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ;
+  const scale = Math.min((width - padding * 2) / worldWidth, (height - padding * 2) / worldDepth);
+  const mapWidth = worldWidth * scale;
+  const mapHeight = worldDepth * scale;
+  const offsetX = (width - mapWidth) / 2;
+  const offsetY = (height - mapHeight) / 2;
   context.clearRect(0, 0, width, height);
   context.fillStyle = "rgba(15,29,28,.94)";
   context.fillRect(0, 0, width, height);
   const toMap = (x, z) => ({
-    x: padding + (x - MAP_BOUNDS.minX) * scaleX,
-    y: height - padding - (z - MAP_BOUNDS.minZ) * scaleZ,
+    x: offsetX + (x - MAP_BOUNDS.minX) * scale,
+    y: offsetY + mapHeight - (z - MAP_BOUNDS.minZ) * scale,
   });
   const drawWorldRect = (x, z, rectWidth, rectDepth, color) => {
     const topLeft = toMap(x - rectWidth / 2, z + rectDepth / 2);
     context.fillStyle = color;
-    context.fillRect(topLeft.x, topLeft.y, rectWidth * scaleX, rectDepth * scaleZ);
+    context.fillRect(topLeft.x, topLeft.y, rectWidth * scale, rectDepth * scale);
   };
 
   drawWorldRect(0, 15, 74, 106, "#3e4745");
@@ -3292,13 +3316,13 @@ function drawMinimap() {
   const campusTop = toMap(-37, MAP_BOUNDS.maxZ);
   context.strokeStyle = "rgba(216,207,172,.72)";
   context.lineWidth = 2;
-  context.strokeRect(campusTop.x, campusTop.y, 74 * scaleX, (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ) * scaleZ);
+  context.strokeRect(campusTop.x, campusTop.y, 74 * scale, worldDepth * scale);
   context.strokeStyle = "#d6c477";
   context.lineWidth = 1;
   for (let slot = 0; slot < PARKING_SLOT_COUNT; slot += 1) {
     const { x, z } = getParkingSlotPosition(slot);
     const topLeft = toMap(x - 1.2, z + 1.5);
-    context.strokeRect(topLeft.x, topLeft.y, 2.4 * scaleX, 3 * scaleZ);
+    context.strokeRect(topLeft.x, topLeft.y, 2.4 * scale, 3 * scale);
   }
   drawWorldRect(WORLD.entryLaneX, WORLD.entryGateZ, 3.6, 1.5, "#9aca74");
   drawWorldRect(WORLD.exitLaneX, WORLD.entryGateZ, 3.6, 1.5, "#d5a36d");
@@ -3446,38 +3470,13 @@ function updateShiftClock() {
   const minute = String(total % 60).padStart(2, "0");
   $("#shift-clock").textContent = `${hour}:${minute}`;
   $("#start-clock").textContent = `${hour}:${minute}`;
-  $("#shift-day").textContent = `NGÀY ${save.gameDay}`;
   const period = total < 5 * 60 ? "BAN ĐÊM"
     : total < MORNING_MINUTE ? "BÌNH MINH"
       : total < 11 * 60 ? "BUỔI SÁNG"
         : total < 15 * 60 ? "BUỔI TRƯA"
           : total < 18 * 60 ? "BUỔI CHIỀU"
             : total < 20 * 60 ? "HOÀNG HÔN" : "BAN ĐÊM";
-  $("#shift-period").textContent = period;
   $("#briefing-time").textContent = `${period} · ${hour}:${minute}`;
-  const skyIcon = $("#shift-sky-icon");
-  skyIcon.textContent = total >= 19 * 60 || total < 5 * 60 ? "☾" : total < 7 * 60 || total >= 18 * 60 ? "◐" : "☀";
-  skyIcon.dataset.phase = total >= 19 * 60 || total < 5 * 60 ? "night" : total < 7 * 60 || total >= 18 * 60 ? "dawn" : "day";
-  $("#shift-time-fill").style.width = `${(total / GAME_MINUTES_PER_DAY) * 100}%`;
-  $(".shift-time-track").setAttribute("aria-valuenow", String(total));
-
-  const hasWaitingStudents = students.some((student) => ["waitingEntry", "needsParking", "waitingExit"].includes(student.state));
-  const target = students.some((student) => student.state === "waitingEntry")
-    ? "Sinh viên đang chờ ở làn vào. Tiếp cận và kiểm tra thẻ bằng E."
-    : students.some((student) => student.state === "needsParking")
-      ? "Một xe vừa đến nhà xe. Đi tới xe và căn vào ô đỗ."
-      : students.some((student) => student.state === "waitingExit")
-        ? "Sinh viên đang chờ tại làn ra. Xác minh thẻ để kết thúc lượt."
-        : total >= SLEEP_START_MINUTE || total < MORNING_MINUTE
-          ? "Ca trực đã yên ắng. Về phòng trực nghỉ ngơi để thức dậy lúc 06:00."
-          : getEntryScheduleMessage(total);
-  $("#shift-objective").textContent = target;
-  const next = missions.find((mission) => !save.completed[mission.id]);
-  $("#shift-next-text").textContent = next
-    ? `Nhiệm vụ kế tiếp: ${next.name.toLowerCase()} · ${missionValue(next)}/${next.target}`
-    : hasWaitingStudents
-      ? "Giải quyết các lượt đang chờ trước khi nghỉ qua đêm."
-      : "Hoàn thành nhiệm vụ hiện tại hoặc nghỉ qua đêm từ 18:30.";
 }
 
 function animate() {
@@ -3563,9 +3562,13 @@ function configureControls() {
     if (keyBindings.interact.includes(event.code)) interact();
     if (keyBindings.camera.includes(event.code)) setCameraMode();
     if (keyBindings.missions.includes(event.code)) openPanel("missions");
+    if (keyBindings.map.includes(event.code)) setMapExpanded(!mapExpanded);
     if (keyBindings.shop.includes(event.code)) openPanel("shop");
     if (keyBindings.inventory.includes(event.code)) openPanel("inventory");
-    if (event.code === "Escape" && currentPanel) closePanel();
+    if (event.code === "Escape") {
+      if (currentPanel) closePanel();
+      else if (mapExpanded) setMapExpanded(false);
+    }
   });
   window.addEventListener("keyup", (event) => {
     pressedKeys.delete(event.code);
@@ -3605,18 +3608,8 @@ function configureControls() {
     if (avatarInput) updateProfileAvatar(avatarInput.files?.[0]);
   });
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
-  $("#call-students").addEventListener("click", startStudentDeparture);
-  document.querySelectorAll("[data-card-toggle]").forEach((toggle) => {
-    toggle.addEventListener("click", () => {
-      const content = document.getElementById(toggle.getAttribute("aria-controls"));
-      const expanded = toggle.getAttribute("aria-expanded") === "true";
-      toggle.setAttribute("aria-expanded", String(!expanded));
-      toggle.setAttribute("aria-label", `${expanded ? "Mở rộng" : "Thu gọn"} ${toggle.dataset.cardName}`);
-      toggle.textContent = expanded ? "+" : "−";
-      content.hidden = expanded;
-      toggle.closest(".hud-card").classList.toggle("is-collapsed", expanded);
-    });
-  });
+  $("#map-toggle").addEventListener("click", () => setMapExpanded(!mapExpanded));
+  $("#map-backdrop").addEventListener("click", () => setMapExpanded(false));
   $("#touch-interact").addEventListener("pointerdown", (event) => { event.preventDefault(); interact(); });
   document.querySelectorAll("[data-panel]").forEach((button) => {
     button.addEventListener("click", () => openPanel(button.dataset.panel));
