@@ -53,6 +53,10 @@ const GAME_MINUTES_PER_DAY = 24 * 60;
 const GAME_MINUTES_PER_REAL_SECOND = 2;
 const MORNING_MINUTE = 6 * 60;
 const SLEEP_START_MINUTE = 18 * 60 + 30;
+const MORNING_CLASS_START_MINUTE = 7 * 60 + 30;
+const MORNING_CLASS_END_MINUTE = 11 * 60 + 30;
+const AFTERNOON_CLASS_START_MINUTE = MORNING_CLASS_END_MINUTE;
+const AFTERNOON_CLASS_END_MINUTE = 17 * 60 + 30;
 const WORLD_TIME_KEYFRAMES = [
   { minute: 0, sky: 0x101827, fog: 0x1b2533, skyLight: 0x7d8fb1, groundLight: 0x202530, ambient: 0.4, sun: 0, moon: 0.34, sunColor: 0x7188b0 },
   { minute: 300, sky: 0x283248, fog: 0x33394b, skyLight: 0x8999b7, groundLight: 0x292a32, ambient: 0.48, sun: 0, moon: 0.3, sunColor: 0x8292b4 },
@@ -696,6 +700,7 @@ function beginShift() {
   running = true;
   syncBackgroundMusic();
   showGameHud();
+  spawnTimer = 10.5 + Math.random() * 4.5;
   spawnStudent();
   renderer.domElement.focus();
   renderer.domElement.requestPointerLock?.();
@@ -840,8 +845,8 @@ function renderPanel(kind) {
   if (kind === "shop") content.innerHTML = renderShop();
   else if (kind === "inventory") content.innerHTML = renderInventory();
   else if (kind === "settings") renderSettings();
-  else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; BẮT ĐẦU TAN HỌC · GỌI SINH VIÊN LẤY XE</button>
-    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
+  else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
+    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
 }
 
 function renderKeyBindingSection(section) {
@@ -1318,10 +1323,11 @@ function addSign(parent, text, subtitle, width, position, background) {
   return sign;
 }
 
-function addNightLight(parent, color, intensity, distance, position) {
+function addNightLight(parent, color, intensity, distance, position, bulbMaterial = null) {
   const light = new THREE.PointLight(color, 0, distance, 2);
   light.position.set(position[0], position[1], position[2]);
   light.userData.nightIntensity = intensity;
+  light.userData.bulbMaterial = bulbMaterial;
   parent.add(light);
   nightLights.push(light);
   return light;
@@ -1468,25 +1474,31 @@ function buildFrontGate() {
   const charcoal = makeMaterial(0x293533, 0.58, 0.38);
   const stone = makeMaterial(0xc4b79e, 0.9);
   const gold = makeMaterial(0xc8a76a, 0.5, 0.55);
-  const wall = makeMaterial(0xb3aa94, 0.94);
-  const piers = [-15, -8.5, -1.2, 1.2, 8.5, 15];
-  for (const x of piers) {
-    const outer = Math.abs(x) > 10;
-    const width = outer ? 1.35 : 0.88;
-    const height = outer ? 7.4 : 7;
-    makeBox(scene, width, height, 1.25, stone, [x, height / 2, WORLD.entryGateZ], true, true);
-    makeBox(scene, width + 0.22, 0.32, 1.48, gold, [x, 0.16, WORLD.entryGateZ], false);
-    makeBox(scene, width + 0.22, 0.2, 1.48, gold, [x, height - 0.1, WORLD.entryGateZ], false);
-    makeBox(scene, width + 0.32, 0.22, 1.58, stone, [x, height + 0.08, WORLD.entryGateZ], false);
-    makeBox(scene, 0.1, height - 0.8, 0.06, gold, [x, height / 2, WORLD.entryGateZ - 0.66], false);
+  const wall = makeMaterial(0x9b947f, 0.94);
+  const cap = makeMaterial(0xd0c3a4, 0.82);
+  const pierWidth = 1.6;
+  const pierHeight = 7.9;
+  const pierDepth = 1.25;
+  const pierX = 10.5;
+  const gateWidth = pierX * 2 + pierWidth;
+  for (const x of [-pierX, pierX]) {
+    makeBox(scene, pierWidth, pierHeight, pierDepth, stone, [x, pierHeight / 2, WORLD.entryGateZ], true, true);
+    makeBox(scene, pierWidth + 0.22, 0.32, pierDepth + 0.23, gold, [x, 0.16, WORLD.entryGateZ], false);
+    makeBox(scene, pierWidth + 0.22, 0.2, pierDepth + 0.23, gold, [x, pierHeight - 0.1, WORLD.entryGateZ], false);
+    makeBox(scene, pierWidth + 0.32, 0.22, pierDepth + 0.33, stone, [x, pierHeight + 0.08, WORLD.entryGateZ], false);
+    makeBox(scene, 0.1, pierHeight - 0.8, 0.06, gold, [x, pierHeight / 2, WORLD.entryGateZ - 0.66], false);
   }
 
-  makeBox(scene, 6.5, 2.8, 1.05, wall, [-11.75, 1.4, WORLD.entryGateZ], true, true);
-  makeBox(scene, 6.5, 2.8, 1.05, wall, [11.75, 1.4, WORLD.entryGateZ], true, true);
-  // Overhead gate header sits high above ground and must not block passage underneath.
-  makeBox(scene, 30, 1.2, 1.4, charcoal, [0, 6.6, WORLD.entryGateZ], true, false);
-  makeBox(scene, 30.1, 0.12, 1.5, gold, [0, 6, WORLD.entryGateZ - 0.02], false);
-  makeBox(scene, 30.1, 0.12, 1.5, gold, [0, 7.18, WORLD.entryGateZ - 0.02], false);
+  const wallWingLength = 15 - pierX - pierWidth / 2;
+  for (const side of [-1, 1]) {
+    const wingX = side * (pierX + pierWidth / 2 + wallWingLength / 2);
+    makeBox(scene, wallWingLength, 0.78, 1.05, wall, [wingX, 0.39, WORLD.entryGateZ], false, true);
+    makeBox(scene, wallWingLength + 0.18, 0.14, 1.22, cap, [wingX, 0.85, WORLD.entryGateZ], false);
+  }
+
+  makeBox(scene, gateWidth, 2.6, 1.4, charcoal, [0, 6.6, WORLD.entryGateZ], true, false);
+  makeBox(scene, gateWidth + 0.2, 0.12, 1.5, gold, [0, 5.3, WORLD.entryGateZ - 0.02], false);
+  makeBox(scene, gateWidth + 0.2, 0.12, 1.5, gold, [0, 7.78, WORLD.entryGateZ - 0.02], false);
 
   const gateNameMaterial = new THREE.MeshStandardMaterial({
     map: makeCampusNameTexture(),
@@ -1497,23 +1509,8 @@ function buildFrontGate() {
   gateName.rotation.y = Math.PI;
   scene.add(gateName);
 
-  addSign(scene, "CỔNG VÀO", "SINH VIÊN · CHECK IN", 4.8, [WORLD.entryLaneX, 4.3, WORLD.entryGateZ - 0.74], "#173a36");
-  addSign(scene, "CỔNG RA", "TAN HỌC · CHECK OUT", 4.8, [WORLD.exitLaneX, 4.3, WORLD.entryGateZ - 0.74], "#443a30");
-
-  for (const lane of [
-    { x: WORLD.entryLaneX, label: "CHECK IN", color: 0x9aca74 },
-    { x: WORLD.exitLaneX, label: "CHECK OUT", color: 0xd5a36d },
-  ]) {
-    const kioskMaterial = makeMaterial(0x344442, 0.54, 0.24);
-    const kioskX = lane.x + (lane.x < 0 ? 2.55 : -2.55);
-    const kioskZ = WORLD.entryGateZ + 1.05;
-    makeBox(scene, 0.55, 1.05, 0.54, kioskMaterial, [kioskX, 0.52, kioskZ], true, true);
-    makeBox(scene, 0.62, 0.1, 0.62, charcoal, [kioskX, 1.09, kioskZ], true, true);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshStandardMaterial({ color: lane.color, emissive: lane.color, emissiveIntensity: 0.6 }));
-    lamp.position.set(kioskX, 1.24, kioskZ);
-    scene.add(lamp);
-    addNightLight(scene, 0xffd28a, 2.2, 12, [kioskX, 1.8, kioskZ]);
-    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [lane.x, 0.02, WORLD.entryGateZ - 1.0], false);
+  for (const laneX of [WORLD.entryLaneX, WORLD.exitLaneX]) {
+    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [laneX, 0.02, WORLD.entryGateZ - 1.0], false);
   }
 }
 
@@ -1983,12 +1980,29 @@ function buildLandscaping() {
 function buildCampusDetails() {
   const white = makeMaterial(0xe1dfd0, 0.78);
   const pole = makeMaterial(0x56635d, 0.46, 0.45);
-  for (const [x, z] of [[-24, -13], [24, -13], [-25, 19], [35, 26], [-13, 32], [13, 32]]) {
+  const lampLocations = [
+    [-9, -13], [9, -13],
+    [-9, 3], [9, 3],
+    [-9, 19], [9, 19],
+    [-15, 25], [15, 25],
+    [-15, 45], [15, 45],
+  ];
+  for (const [x, z] of lampLocations) {
+    makeCylinder(scene, 0.17, 0.2, 0.3, pole, [x, 0.15, z], 12);
     makeCylinder(scene, 0.055, 0.07, 6.2, pole, [x, 3.1, z], 10);
     addPlayerCircleCollider(x, z, 0.14, 6.3);
     const head = makeBox(scene, 0.6, 0.13, 0.26, white, [x, 6.15, z], false);
     head.rotation.z = -0.1;
-    addNightLight(scene, 0xffdfae, 1.15, 15, [x, 5.9, z]);
+    const bulbMaterial = new THREE.MeshStandardMaterial({
+      color: 0xd7c99e,
+      emissive: 0xffd28a,
+      emissiveIntensity: 0,
+      roughness: 0.34,
+    });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), bulbMaterial);
+    bulb.position.set(x, 5.98, z);
+    scene.add(bulb);
+    addNightLight(scene, 0xffdfae, 1.15, 15, [x, 5.9, z], bulbMaterial);
   }
 }
 
@@ -2409,7 +2423,24 @@ function routeActor(actor, delta) {
   return false;
 }
 
+function isStudentEntryWindow(minutes) {
+  return (minutes >= MORNING_CLASS_START_MINUTE && minutes < MORNING_CLASS_END_MINUTE)
+    || (minutes >= AFTERNOON_CLASS_START_MINUTE && minutes < AFTERNOON_CLASS_END_MINUTE);
+}
+
+function isClassDismissalTime(minutes) {
+  return minutes === MORNING_CLASS_END_MINUTE || minutes === AFTERNOON_CLASS_END_MINUTE;
+}
+
+function getEntryScheduleMessage(minutes) {
+  if (minutes < MORNING_CLASS_START_MINUTE) return "Lượt vào học tiếp theo bắt đầu lúc 07:30.";
+  if (minutes < MORNING_CLASS_END_MINUTE) return "Đang trong giờ vào học ca sáng.";
+  if (minutes < AFTERNOON_CLASS_END_MINUTE) return "Ca chiều đang diễn ra. Sinh viên chỉ tan học lúc 17:30.";
+  return "Đã hết giờ vào học hôm nay. Sinh viên trở lại lúc 07:30 ngày mai.";
+}
+
 function spawnStudent() {
+  if (!isStudentEntryWindow(save.gameMinutes)) return;
   const waitingCount = students.filter((student) => student.state === "waitingEntry" || student.state === "arriving").length;
   if (waitingCount >= 3 || students.length >= 9) return;
   const name = studentNames[Math.floor(Math.random() * studentNames.length)];
@@ -2453,13 +2484,17 @@ function sendToParking(student) {
   ], "toParking");
 }
 
-function startStudentDeparture() {
-  const parked = students.filter((student) => student.state === "parked");
-  if (!parked.length) {
-    showToast("Chưa có xe trong nhà xe. Hãy kiểm tra thẻ vào và xếp xe trước.", "warn");
+function startStudentDeparture(automatic = false) {
+  if (!automatic && !isClassDismissalTime(save.gameMinutes)) {
+    showToast("Chưa đến giờ tan học. Ca chiều chỉ được ra cổng lúc 17:30.", "warn");
     return;
   }
-  parked.forEach((student, index) => {
+  const departing = students.filter((student) => ["parked", "needsParking", "toParking"].includes(student.state));
+  if (!departing.length) {
+    if (!automatic) showToast("Chưa có xe trong nhà xe. Hãy kiểm tra thẻ vào và xếp xe trước.", "warn");
+    return;
+  }
+  departing.forEach((student, index) => {
     student.visual.root.visible = true;
     student.bike.rotation.y = 0;
     const laneOffset = index * 2.1;
@@ -2469,8 +2504,17 @@ function startStudentDeparture() {
       { x: WORLD.exitLaneX, z: WORLD.exitStopZ - laneOffset },
     ], "toExit");
   });
-  showToast(`${parked.length} sinh viên đang dắt xe đến làn ra.`);
-  closePanel();
+  showToast(automatic
+    ? `Đến giờ tan học · ${departing.length} sinh viên đang dắt xe đến làn ra.`
+    : `${departing.length} sinh viên đang dắt xe đến làn ra.`);
+  if (!automatic) closePanel();
+}
+
+function redirectPendingEntriesAfterClass() {
+  for (const student of students) {
+    if (student.state !== "arriving" && student.state !== "waitingEntry") continue;
+    setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
+  }
 }
 
 function finishActor(actor) {
@@ -2537,6 +2581,12 @@ function updateEmployees(delta) {
 
 function inspectStudent(student, assisted = false) {
   if (student.state !== "waitingEntry") return;
+  if (!isStudentEntryWindow(save.gameMinutes)) {
+    setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
+    showToast("Đã hết giờ vào học. Sinh viên không được vào sau 17:30.", "warn");
+    advanceEntryQueue();
+    return;
+  }
   playCardScanSound();
   const valid = student.valid;
   const xp = assisted ? 8 : valid ? 30 : 12;
@@ -3342,6 +3392,7 @@ function updateWorldLighting(minutes) {
   for (const light of nightLights) {
     light.intensity = light.userData.nightIntensity * nightStrength;
     light.visible = nightStrength > 0.08;
+    if (light.userData.bulbMaterial) light.userData.bulbMaterial.emissiveIntensity = nightStrength * 2.4;
   }
 
 }
@@ -3356,6 +3407,11 @@ function advanceGameTime(realDelta) {
   let crossedMorning = false;
   for (let step = 0; step < minuteSteps; step += 1) {
     save.gameMinutes = (save.gameMinutes + 1) % GAME_MINUTES_PER_DAY;
+    if (isClassDismissalTime(save.gameMinutes)) {
+      startStudentDeparture(true);
+      if (save.gameMinutes === AFTERNOON_CLASS_END_MINUTE) redirectPendingEntriesAfterClass();
+      spawnTimer = 10.5 + Math.random() * 4.5;
+    }
     if (save.gameMinutes === MORNING_MINUTE) {
       save.gameDay += 1;
       crossedMorning = true;
@@ -3414,7 +3470,7 @@ function updateShiftClock() {
         ? "Sinh viên đang chờ tại làn ra. Xác minh thẻ để kết thúc lượt."
         : total >= SLEEP_START_MINUTE || total < MORNING_MINUTE
           ? "Ca trực đã yên ắng. Về phòng trực nghỉ ngơi để thức dậy lúc 06:00."
-          : "Theo dõi hai làn cổng và giữ cho nhà xe gọn gàng.";
+          : getEntryScheduleMessage(total);
   $("#shift-objective").textContent = target;
   const next = missions.find((mission) => !save.completed[mission.id]);
   $("#shift-next-text").textContent = next
@@ -3448,10 +3504,12 @@ function animate() {
       updateOfficeDoor(delta);
       updateActors(delta);
       updateEmployees(delta);
-      spawnTimer -= delta;
-      if (spawnTimer <= 0) {
-        spawnStudent();
-        spawnTimer = 10.5 + Math.random() * 4.5;
+      if (isStudentEntryWindow(save.gameMinutes)) {
+        spawnTimer -= delta;
+        if (spawnTimer <= 0) {
+          spawnStudent();
+          spawnTimer = 10.5 + Math.random() * 4.5;
+        }
       }
       updateShiftClock();
       updateInteractionUI();
