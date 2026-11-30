@@ -28,6 +28,12 @@ Hai model do người dùng cung cấp; không có thông tin giấy phép ngu�
 
 Hai model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
 
+## Model trường học do người dùng cung cấp
+
+- `models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb` — thay tòa nhà trường dựng bằng Three.js; game tự căn tỉ lệ, xoay mặt cổng về phía cổng vào và tối ưu các chi tiết lặp bằng instancing.
+
+Model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
+
 ## Xe máy do người dùng cung cấp
 
 - `models/vario.glb` — chuyển đổi từ `vario.obj`.

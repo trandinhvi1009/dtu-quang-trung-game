@@ -1,6 +1,6 @@
 # Ca Trực Quang Trung
 
-Game mô phỏng 3D góc nhìn thứ nhất/thứ ba tại khuôn viên Đại học Duy Tân, cơ sở Quang Trung, Đà Nẵng. Cảnh trường, cổng hai làn, nhà xe, xe máy và đạo cụ được dựng trong Three.js. Nhân vật bảo vệ dùng model GLB có animation, với model low-poly tự dựng làm phương án dự phòng; sinh viên dùng model GLB nam và nữ riêng có animation.
+Game mô phỏng 3D góc nhìn thứ nhất/thứ ba tại khuôn viên Đại học Duy Tân, cơ sở Quang Trung, Đà Nẵng. Tòa nhà sáu tầng hình chữ U dùng model GLB do người dùng cung cấp; tỉ lệ được tự căn theo khuôn viên và các chi tiết lặp được tối ưu bằng instancing. Cổng hai làn, nhà xe, xe máy và đạo cụ được dựng trong Three.js. Nhân vật bảo vệ dùng model GLB có animation, với model low-poly tự dựng làm phương án dự phòng; sinh viên dùng model GLB nam và nữ riêng có animation.
 
 ## Chạy game
 
@@ -29,3 +29,4 @@ Tiến trình, ngày giờ, tiền và vật phẩm được lưu cục bộ tro
 ## Tài nguyên
 
 Nguồn và giấy phép nhân vật 3D được ghi trong [`assets/ATTRIBUTION.md`](assets/ATTRIBUTION.md).
+Model trường học do người dùng cung cấp nằm tại `assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb`.

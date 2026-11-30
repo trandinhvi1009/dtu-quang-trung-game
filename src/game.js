@@ -31,16 +31,16 @@ const WORLD = {
   exitLaneX: 4,
   entryStopZ: -23,
   exitStopZ: -12,
-  parkingX: 25,
-  parkingZ: 11,
-  parkingWidth: 20,
-  parkingDepth: 25,
+  parkingX: 0,
+  parkingZ: 35,
+  parkingWidth: 18,
+  parkingDepth: 20,
 };
 
-const GUARD_OFFICE_POSITION = { x: -10.98, z: -17.25 };
+const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 5.6;
 const GUARD_OFFICE_DEPTH = 5.4;
-const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 58 };
+const MAP_BOUNDS = { minX: -37, maxX: 37, minZ: -38, maxZ: 68 };
 const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
 const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
@@ -486,6 +486,7 @@ let officeDoorAngle = 0;
 let player;
 let playerVisual;
 let playerGear;
+let schoolTemplate;
 let seatedVisual;
 let seatedGear;
 let pointerLocked = false;
@@ -1272,7 +1273,7 @@ function buildStonePerimeter() {
     iron: makeMaterial(0x414945, 0.56, 0.48),
   };
   const sideStart = -21;
-  const sideEnd = 58;
+  const sideEnd = MAP_BOUNDS.maxZ;
   buildStoneFenceRun("x", sideStart, -37, -35, materials);
   buildStoneFenceRun("x", sideStart, -17, -15, materials, { skipEndPier: true });
   buildStoneFenceRun("x", sideStart, 15, 37, materials, { skipStartPier: true });
@@ -1386,10 +1387,12 @@ function buildCampus() {
   starField.frustumCulled = false;
   scene.add(starField);
 
+  const groundTexture = makePlaneTexture("#7f827d", "#a4a59f", 79);
+  groundTexture.repeat.set(10, 10);
   const groundMaterial = new THREE.MeshStandardMaterial({
-    color: 0x81907a,
-    map: makePlaneTexture("#75846e", "#ced2ad", 79),
-    roughness: 1,
+    color: 0xffffff,
+    map: groundTexture,
+    roughness: 0.98,
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(190, 180), groundMaterial);
   ground.rotation.x = -Math.PI / 2;
@@ -1397,10 +1400,12 @@ function buildCampus() {
   ground.receiveShadow = true;
   scene.add(ground);
 
+  const roadTexture = makePlaneTexture("#747773", "#a0a19a", 19);
+  roadTexture.repeat.set(8, 8);
   const roadMaterial = new THREE.MeshStandardMaterial({
-    color: 0x787e7a,
-    map: makePlaneTexture("#555d5d", "#a3a29a", 19),
-    roughness: 0.94,
+    color: 0xffffff,
+    map: roadTexture,
+    roughness: 0.98,
   });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(25, 115), roadMaterial);
   road.rotation.x = -Math.PI / 2;
@@ -1408,12 +1413,26 @@ function buildCampus() {
   road.receiveShadow = true;
   scene.add(road);
 
-  const paving = makeMaterial(0xb4b6a8, 0.94);
-  const raisedPaving = new THREE.Mesh(new THREE.PlaneGeometry(62, 16), paving);
-  raisedPaving.rotation.x = -Math.PI / 2;
-  raisedPaving.position.set(0, -0.01, 39);
-  raisedPaving.receiveShadow = true;
-  scene.add(raisedPaving);
+  const concreteTexture = makePlaneTexture("#777a76", "#a4a59f", 31);
+  concreteTexture.repeat.set(3, 1);
+  const concreteMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: concreteTexture,
+    roughness: 0.98,
+  });
+  const concreteApron = new THREE.Mesh(new THREE.PlaneGeometry(62, 16), concreteMaterial);
+  concreteApron.rotation.x = -Math.PI / 2;
+  concreteApron.position.set(0, 0.002, -9);
+  concreteApron.receiveShadow = true;
+  scene.add(concreteApron);
+
+  const expansionJoint = makeMaterial(0x5c605c, 0.98);
+  for (let x = -24; x <= 24; x += 8) {
+    makeBox(scene, 0.035, 0.008, 15.8, expansionJoint, [x, 0.008, -9], false);
+  }
+  for (let z = -15; z <= -3; z += 4) {
+    makeBox(scene, 61.8, 0.008, 0.035, expansionJoint, [0, 0.008, z], false);
+  }
 
   buildRoadMarkings();
   buildStonePerimeter();
@@ -1656,6 +1675,102 @@ function buildGuardOffice() {
 }
 
 function buildSchoolBuilding() {
+  if (schoolTemplate) {
+    const source = schoolTemplate.getObjectByName("Main_6Story_Rounded_U_Building");
+    const entrance = schoolTemplate.getObjectByName("Main_Entrance_Gate");
+    if (!source || !entrance) {
+      throw new Error("Model trường thiếu khối Main_6Story_Rounded_U_Building hoặc Main_Entrance_Gate.");
+    }
+
+    schoolTemplate.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(source);
+    const entranceBounds = new THREE.Box3().setFromObject(entrance);
+    const dimensions = bounds.getSize(new THREE.Vector3());
+    const scale = Math.min(
+      0.66,
+      (MAP_BOUNDS.maxX - MAP_BOUNDS.minX - 10) / dimensions.x,
+      70 / dimensions.z,
+    );
+    const entranceCenter = entranceBounds.getCenter(new THREE.Vector3());
+    const buildingCenter = bounds.getCenter(new THREE.Vector3());
+    const rotationY = entranceCenter.z > buildingCenter.z ? Math.PI : 0;
+    const rotatedEntrance = entranceCenter.applyAxisAngle(new THREE.Vector3(0, 1, 0), rotationY);
+    const building = new THREE.Group();
+    building.name = "DuyTanRoundedUSchool";
+    building.rotation.y = rotationY;
+    building.scale.setScalar(scale);
+    building.position.set(-rotatedEntrance.x * scale, 0, WORLD.entryGateZ - rotatedEntrance.z * scale);
+    scene.add(building);
+
+    building.updateMatrixWorld(true);
+    const sourceToWorld = building.matrixWorld.clone().multiply(source.matrixWorld.clone().invert());
+    const colliderParts = [
+      "Left_Wing_6F",
+      "Right_Wing_6F",
+      "Rear_Base_Wing_6F",
+      "Rounded_Corner_BackLeft_6F",
+      "Rounded_Corner_BackRight_6F",
+    ];
+    for (const name of colliderParts) {
+      const part = source.getObjectByName(name);
+      if (!part) throw new Error(`Model trường thiếu phần va chạm ${name}.`);
+      const partBounds = new THREE.Box3().setFromObject(part).applyMatrix4(sourceToWorld);
+      playerColliders.push({
+        kind: "box",
+        minX: partBounds.min.x,
+        maxX: partBounds.max.x,
+        minY: partBounds.min.y,
+        maxY: partBounds.max.y,
+        minZ: partBounds.min.z,
+        maxZ: partBounds.max.z,
+        jumpable: false,
+      });
+    }
+    source.traverse((object) => {
+      if (object.name !== "Bridge_Support_Column" && object.name !== "Bridge_Pier_Plinth") return;
+      const supportBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
+      if (supportBounds.isEmpty()) return;
+      playerColliders.push({
+        kind: "box",
+        minX: supportBounds.min.x,
+        maxX: supportBounds.max.x,
+        minY: supportBounds.min.y,
+        maxY: supportBounds.max.y,
+        minZ: supportBounds.min.z,
+        maxZ: supportBounds.max.z,
+        jumpable: false,
+      });
+    });
+
+    const batches = new Map();
+    const sourceInverse = source.matrixWorld.clone().invert();
+    source.traverse((object) => {
+      if (!object.isMesh || !object.visible) return;
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      const key = `${object.geometry.uuid}:${materials.map((material) => material.uuid).join(",")}:${object.renderOrder}`;
+      let batch = batches.get(key);
+      if (!batch) {
+        batch = { geometry: object.geometry, material: object.material, renderOrder: object.renderOrder, transforms: [] };
+        batches.set(key, batch);
+      }
+      batch.transforms.push(sourceInverse.clone().multiply(object.matrixWorld));
+    });
+
+    for (const [index, batch] of [...batches.values()].entries()) {
+      const instances = new THREE.InstancedMesh(batch.geometry, batch.material, batch.transforms.length);
+      instances.name = `DuyTanSchoolBatch${index}`;
+      instances.renderOrder = batch.renderOrder;
+      instances.castShadow = true;
+      instances.receiveShadow = true;
+      instances.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+      batch.transforms.forEach((transform, instanceIndex) => instances.setMatrixAt(instanceIndex, transform));
+      instances.instanceMatrix.needsUpdate = true;
+      building.add(instances);
+    }
+    schoolTemplate = null;
+    return;
+  }
+
   const facade = makeMaterial(0xc7c0ad, 0.93);
   const warmStone = makeMaterial(0xa89b81, 0.92);
   const glass = new THREE.MeshStandardMaterial({ color: 0x38585b, roughness: 0.25, metalness: 0.3 });
@@ -1719,8 +1834,10 @@ function buildParkingShelter() {
   const roof = makeMaterial(0x445752, 0.48, 0.28);
   const concrete = makeMaterial(0x9fa397, 0.92);
   const line = makeMaterial(0xd9c374, 0.72);
+  const parkingTexture = makePlaneTexture("#777a76", "#a1a29c", 27);
+  parkingTexture.repeat.set(3, 3);
   const lot = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth, WORLD.parkingDepth), new THREE.MeshStandardMaterial({
-    color: 0x777c75, map: makePlaneTexture("#686d69", "#a7a48f", 27), roughness: 0.94,
+    color: 0xffffff, map: parkingTexture, roughness: 0.98,
   }));
   lot.rotation.x = -Math.PI / 2;
   lot.position.set(WORLD.parkingX, 0.015, WORLD.parkingZ);
@@ -1781,8 +1898,8 @@ function createTree(x, z, scale = 1) {
 }
 
 function buildLandscaping() {
-  const planter = makeMaterial(0x9f9e89, 0.94);
-  const grass = makeMaterial(0x536d50, 0.96);
+  const planter = makeMaterial(0x858681, 0.94);
+  const treePlanter = makeMaterial(0x747772, 0.92);
   const benchWood = makeMaterial(0x795b43, 0.88);
   const benchMetal = makeMaterial(0x46534d, 0.6, 0.34);
   const flowerSoil = makeMaterial(0x544d3d, 0.98);
@@ -1794,18 +1911,27 @@ function buildLandscaping() {
   const petalGeometry = new THREE.IcosahedronGeometry(0.12, 0);
   const centerGeometry = new THREE.SphereGeometry(0.055, 8, 6);
   const leafGeometry = new THREE.SphereGeometry(0.12, 8, 6);
-  for (const [x, z, width, depth] of [
-    [-17, -2, 4.2, 10], [-19, 15, 4.1, 10],
-    [-29, 5, 5, 6], [-25, 28, 8, 4],
-  ]) {
-    makeBox(scene, width, 0.42, depth, planter, [x, 0.21, z], false, true);
-    makeBox(scene, width - 0.28, 0.13, depth - 0.28, grass, [x, 0.48, z], false);
-  }
-  for (const [x, z, scale] of [
+  const treeLocations = [
     [-17, -2, 1.25], [17, -4, 1.2], [-19, 15, 1.3], [-29, 5, 1.2],
     [-23, 38, 1.5], [23, 38, 1.5], [-34, 19, 1.3], [34, 31, 1.25], [-34, -12, 1.1], [34, -9, 1.2],
     [-29, -4, 1.05], [29, -6, 1.12], [-28, 26, 1.12], [28, 29, 1.08],
-  ]) createTree(x, z, scale);
+  ];
+  for (const [x, z, scale] of treeLocations) {
+    const potSize = 2.4;
+    const potHeight = 0.48;
+    const wall = 0.16;
+    const innerSize = potSize - wall * 2;
+    makeBox(scene, potSize, potHeight, wall, treePlanter, [x, potHeight / 2, z - potSize / 2 + wall / 2], false, true);
+    makeBox(scene, potSize, potHeight, wall, treePlanter, [x, potHeight / 2, z + potSize / 2 - wall / 2], false, true);
+    makeBox(scene, wall, potHeight, innerSize, treePlanter, [x - potSize / 2 + wall / 2, potHeight / 2, z], false, true);
+    makeBox(scene, wall, potHeight, innerSize, treePlanter, [x + potSize / 2 - wall / 2, potHeight / 2, z], false, true);
+    const soil = new THREE.Mesh(new THREE.PlaneGeometry(innerSize, innerSize), flowerSoil);
+    soil.rotation.x = -Math.PI / 2;
+    soil.position.set(x, potHeight - 0.015, z);
+    soil.receiveShadow = true;
+    scene.add(soil);
+    createTree(x, z, scale);
+  }
 
   for (const [x, z] of [[-11, 8], [5, 15], [-7, 25], [25, 25], [-18, 31], [18, 31]]) {
     const bench = new THREE.Group();
@@ -2318,8 +2444,9 @@ function nextParkingPosition(student) {
 function sendToParking(student) {
   const parking = nextParkingPosition(student);
   setRoute(student, [
-    { x: WORLD.entryLaneX, z: 2 },
-    { x: 8.5, z: 4.2 },
+    { x: WORLD.entryLaneX, z: -9 },
+    { x: 0, z: 8 },
+    { x: 0, z: 18 },
     parking,
   ], "toParking");
 }
@@ -2335,7 +2462,7 @@ function startStudentDeparture() {
     student.bike.rotation.y = 0;
     const laneOffset = index * 2.1;
     setRoute(student, [
-      { x: 8, z: 3 + laneOffset },
+      { x: 0, z: 12 + laneOffset },
       { x: WORLD.exitLaneX, z: -5 - laneOffset },
       { x: WORLD.exitLaneX, z: WORLD.exitStopZ - laneOffset },
     ], "toExit");
@@ -3104,15 +3231,16 @@ function drawMinimap() {
     context.fillRect(topLeft.x, topLeft.y, rectWidth * scaleX, rectDepth * scaleZ);
   };
 
-  drawWorldRect(0, 18.5, 74, 79, "#3e4745");
+  drawWorldRect(0, 15, 74, 106, "#3e4745");
   drawWorldRect(0, (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) / 2, 25, MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ, "#59615d");
-  drawWorldRect(0, 48, 70, 13, "#77796f");
-  drawWorldRect(0, 48, 25, 15, "#626a62");
+  drawWorldRect(-25, 23, 12, 47, "#77796f");
+  drawWorldRect(25, 23, 12, 47, "#77796f");
+  drawWorldRect(0, 58.5, 38.5, 11.1, "#77796f");
   drawWorldRect(WORLD.parkingX, WORLD.parkingZ, WORLD.parkingWidth, WORLD.parkingDepth, "#827c65");
-  const campusTop = toMap(-37, 58);
+  const campusTop = toMap(-37, MAP_BOUNDS.maxZ);
   context.strokeStyle = "rgba(216,207,172,.72)";
   context.lineWidth = 2;
-  context.strokeRect(campusTop.x, campusTop.y, 74 * scaleX, 79 * scaleZ);
+  context.strokeRect(campusTop.x, campusTop.y, 74 * scaleX, (MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ) * scaleZ);
   context.strokeStyle = "#d6c477";
   context.lineWidth = 1;
   for (let row = 0; row < 2; row += 1) {
@@ -3127,7 +3255,7 @@ function drawMinimap() {
   drawWorldRect(WORLD.exitLaneX, WORLD.entryGateZ, 3.6, 1.5, "#d5a36d");
   context.fillStyle = "#c8d2c8";
   context.font = "600 10px 'DM Mono', monospace";
-  const schoolLabel = toMap(0, 48);
+  const schoolLabel = toMap(0, 58.5);
   context.fillText("TÒA NHÀ", schoolLabel.x - 20, schoolLabel.y + 4);
   const parkingLabel = toMap(WORLD.parkingX, WORLD.parkingZ);
   context.fillText("NHÀ XE", parkingLabel.x - 18, parkingLabel.y + 4);
@@ -3447,6 +3575,7 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
+    ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb"],
     ["character", "guard", "./assets/models/SecurityGuard_GameReady.glb"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
     ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
@@ -3465,7 +3594,15 @@ async function loadCharacterAssets() {
   }));
   for (const { type, key, gltf } of results) {
     if (!gltf) continue;
-    if (type === "bike") bikeTemplates[key] = gltf.scene;
+    if (type === "world") {
+      if (!gltf.scene.getObjectByName("Main_6Story_Rounded_U_Building")
+        || !gltf.scene.getObjectByName("Main_Entrance_Gate")) {
+        assetWarningCount += 1;
+        console.error("Model trường thiếu khối nhà học hoặc cổng chính; sẽ dùng cảnh trường dự phòng.");
+        continue;
+      }
+      schoolTemplate = gltf.scene;
+    } else if (type === "bike") bikeTemplates[key] = gltf.scene;
     else characterTemplates[key] = gltf;
   }
   if (assetWarningCount) {
@@ -3473,13 +3610,14 @@ async function loadCharacterAssets() {
     loadingError.style.display = "block";
     loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
   } else {
-    loadStatus.textContent = "Khuôn viên, nhân vật và 2 mẫu xe máy đã sẵn sàng.";
+    loadStatus.textContent = "Trường học 6 tầng, khuôn viên, nhân vật và 2 mẫu xe máy đã sẵn sàng.";
   }
 }
 
 async function initialize() {
   configureProfileSetup();
   try {
+    await loadCharacterAssets();
     setupRenderer();
     buildCampus();
     buildPlayerColliders();
@@ -3489,13 +3627,6 @@ async function initialize() {
     updateHud();
     updateShiftClock();
     setCameraMode(false);
-    await loadCharacterAssets();
-    if (playerVisual) {
-      player.remove(playerVisual.root);
-      playerVisual = createCharacterVisual("guard", true);
-      player.add(playerVisual.root);
-      playerGear = playerVisual.gear;
-    }
     rebuildSeatedGuardVisual();
     placeEmployees();
     assetsReady = true;
@@ -3503,9 +3634,9 @@ async function initialize() {
     animate();
   } catch (error) {
     console.error("Không thể khởi tạo game 3D.", error);
-    loadStatus.textContent = "Không khởi tạo được cảnh 3D. Hãy thử tải lại trang.";
+    loadStatus.textContent = `Không khởi tạo được cảnh 3D: ${error instanceof Error ? error.message : String(error)}`;
     startButton.disabled = true;
-    loadingError.textContent = "Cảnh 3D gặp lỗi khởi tạo. Mở Developer Console để xem chi tiết.";
+    loadingError.textContent = "Cảnh 3D gặp lỗi khởi tạo. Hãy xem thông báo lỗi để biết nguyên nhân.";
     loadingError.style.display = "block";
   }
 }
