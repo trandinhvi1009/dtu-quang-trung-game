@@ -42,8 +42,8 @@ const PARKING_SLOT_COUNT = PARKING_COLUMNS * PARKING_ROWS;
 const PARKING_SLOT_SPACING = 2.65;
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
-const GUARD_OFFICE_WIDTH = 5.6;
-const GUARD_OFFICE_DEPTH = 5.4;
+const GUARD_OFFICE_WIDTH = 4.8;
+const GUARD_OFFICE_DEPTH = 2.8;
 const GATE_PIER_HEIGHT = 7.9;
 const CAMPUS_NAME_WALL_X = -17.4;
 const CAMPUS_NAME_WALL_WIDTH = 12.2;
@@ -507,6 +507,8 @@ let player;
 let playerVisual;
 let playerGear;
 let schoolTemplate;
+let officeTemplate;
+let benchTemplate;
 let seatedVisual;
 let seatedGear;
 let pointerLocked = false;
@@ -1690,6 +1692,42 @@ function buildFrontGate() {
 }
 
 function buildGuardOffice() {
+  if (officeTemplate) {
+    const office = officeTemplate.clone(true);
+    office.position.set(GUARD_OFFICE_POSITION.x, 0, GUARD_OFFICE_POSITION.z);
+    scene.add(office);
+    officeDoor = office.getObjectByName("Entrance_Door_Hinge");
+    if (!officeDoor) throw new Error("Model phòng ban thiếu cửa Entrance_Door_Hinge.");
+    scene.updateMatrixWorld(true);
+    const doorBounds = new THREE.Box3().setFromObject(officeDoor);
+    officeDoorCollider = {
+      kind: "box",
+      minX: doorBounds.min.x - 0.08,
+      maxX: doorBounds.max.x + 0.08,
+      minY: 0,
+      maxY: doorBounds.max.y,
+      minZ: doorBounds.min.z - 0.12,
+      maxZ: doorBounds.max.z + 0.12,
+      jumpable: false,
+    };
+    playerColliders.push(officeDoorCollider);
+    benches.push({
+      position: new THREE.Vector3(GUARD_OFFICE_POSITION.x + 1.1, 0, GUARD_OFFICE_POSITION.z - 0.05),
+      rotation: Math.PI / 2,
+      label: "Ghế bàn trực",
+      type: "PHÒNG TRỰC BAN · BÀN LÀM VIỆC",
+      requiresOfficeInterior: true,
+    });
+    sleepBeds.push({
+      position: new THREE.Vector3(GUARD_OFFICE_POSITION.x - 1.09, 0, GUARD_OFFICE_POSITION.z - 0.45),
+      label: "Giường nghỉ trực ban",
+      requiresOfficeInterior: true,
+    });
+    addNightLight(office, 0xffc97d, 0.5, 6, [0, 2.3, 0]);
+    addNightLight(office, 0xffd18c, 1.25, 8, [1.5, 1.55, 0]);
+    return;
+  }
+
   const office = new THREE.Group();
   office.position.set(GUARD_OFFICE_POSITION.x, 0, GUARD_OFFICE_POSITION.z);
   scene.add(office);
@@ -2127,13 +2165,22 @@ function buildLandscaping() {
     { x: 7.5, z: 4, yaw: -Math.PI / 2 },
     { x: 7.5, z: 34, yaw: -Math.PI / 2 },
   ]) {
-    const bench = new THREE.Group();
-    for (let index = 0; index < 4; index += 1) makeBox(bench, 0.15, 0.12, 1.8, benchWood, [-0.22 + index * 0.15, 0.57, 0], false);
-    makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, -0.65], false);
-    makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, 0.65], false);
-    makeBox(bench, 0.12, 0.43, 1.8, benchWood, [-0.55, 0.91, 0], false);
+    const bench = benchTemplate ? benchTemplate.clone(true) : new THREE.Group();
+    if (!benchTemplate) {
+      for (let index = 0; index < 4; index += 1) makeBox(bench, 0.15, 0.12, 1.8, benchWood, [-0.22 + index * 0.15, 0.57, 0], false);
+      makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, -0.65], false);
+      makeBox(bench, 0.12, 0.72, 0.12, benchMetal, [-0.63, 0.36, 0.65], false);
+      makeBox(bench, 0.12, 0.43, 1.8, benchWood, [-0.55, 0.91, 0], false);
+    } else {
+      bench.traverse((object) => {
+        if (object.isMesh) {
+          object.castShadow = true;
+          object.receiveShadow = true;
+        }
+      });
+    }
     bench.position.set(x, 0, z);
-    bench.rotation.y = Math.PI / 2 - yaw;
+    bench.rotation.y = benchTemplate ? Math.PI - yaw : Math.PI / 2 - yaw;
     scene.add(bench);
     benches.push({
       position: new THREE.Vector3(x, 0, z),
@@ -3387,32 +3434,38 @@ function cameraUpdate() {
     const target = new THREE.Vector3(player.position.x, player.position.y + (sitting ? 0.88 : 1.22), player.position.z);
     const localX = player.position.x - GUARD_OFFICE_POSITION.x;
     const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
-    const insideOffice = Math.abs(localX) < 2.45 && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 + 0.2;
+    const insideOffice = Math.abs(localX) < GUARD_OFFICE_WIDTH / 2 + 0.05
+      && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 + 0.2;
     const distance = sitting ? 4.2 : insideOffice ? 2.8 : 9.2;
     camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : insideOffice ? 2.25 : 4.2), player.position.z - forwardZ * distance);
     if (insideOffice) {
+      const cameraInset = 0.08;
+      const minCameraX = GUARD_OFFICE_POSITION.x - GUARD_OFFICE_WIDTH / 2 + cameraInset;
+      const maxCameraX = GUARD_OFFICE_POSITION.x + GUARD_OFFICE_WIDTH / 2 - cameraInset;
+      const minCameraZ = GUARD_OFFICE_POSITION.z - GUARD_OFFICE_DEPTH / 2 + cameraInset;
+      const maxCameraZ = GUARD_OFFICE_POSITION.z + GUARD_OFFICE_DEPTH / 2 - cameraInset;
       camera.position.x = THREE.MathUtils.clamp(
         camera.position.x,
-        GUARD_OFFICE_POSITION.x - 2.35,
-        GUARD_OFFICE_POSITION.x + 2.35,
+        minCameraX,
+        maxCameraX,
       );
       camera.position.y = Math.min(camera.position.y, 2.82);
       camera.position.z = THREE.MathUtils.clamp(
         camera.position.z,
-        GUARD_OFFICE_POSITION.z - 2.35,
-        GUARD_OFFICE_POSITION.z + 2.35,
+        minCameraZ,
+        maxCameraZ,
       );
       if (Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z) < 1.6) {
         const inwardLength = Math.hypot(localX, localZ) || 1;
         camera.position.x = THREE.MathUtils.clamp(
           player.position.x - localX / inwardLength * 1.6,
-          GUARD_OFFICE_POSITION.x - 2.35,
-          GUARD_OFFICE_POSITION.x + 2.35,
+          minCameraX,
+          maxCameraX,
         );
         camera.position.z = THREE.MathUtils.clamp(
           player.position.z - localZ / inwardLength * 1.6,
-          GUARD_OFFICE_POSITION.z - 2.35,
-          GUARD_OFFICE_POSITION.z + 2.35,
+          minCameraZ,
+          maxCameraZ,
         );
       }
     }
@@ -3851,11 +3904,13 @@ async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
     ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb"],
+    ["office", "guardOffice", "./assets/models/Administration_Office.glb"],
     ["character", "guard", "./assets/models/SecurityGuard_Animated.glb"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
     ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
     ["bike", "vespa", "./assets/models/vespa.glb"],
+    ["bench", "stone", "./assets/models/Bench_Stone.glb"],
   ];
   const results = await Promise.all(assets.map(async ([type, key, url]) => {
     try {
@@ -3877,7 +3932,9 @@ async function loadCharacterAssets() {
         continue;
       }
       schoolTemplate = gltf.scene;
-    } else if (type === "bike") bikeTemplates[key] = gltf.scene;
+    } else if (type === "office") officeTemplate = gltf.scene;
+    else if (type === "bike") bikeTemplates[key] = gltf.scene;
+    else if (type === "bench") benchTemplate = gltf.scene;
     else characterTemplates[key] = gltf;
   }
   if (assetWarningCount) {
@@ -3885,7 +3942,7 @@ async function loadCharacterAssets() {
     loadingError.style.display = "block";
     loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
   } else {
-    loadStatus.textContent = "Trường học 6 tầng, khuôn viên, nhân vật và 2 mẫu xe máy đã sẵn sàng.";
+    loadStatus.textContent = "Trường học 6 tầng, phòng trực ban mới, nhân vật, ghế đá và 2 mẫu xe máy đã sẵn sàng.";
   }
 }
 
