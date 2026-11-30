@@ -1275,20 +1275,27 @@ function buildStoneFenceRun(axis, fixed, start, end, materials, { skipStartPier 
     ? [alongLength, height, thickness]
     : [thickness, height, alongLength];
 
+  const lowerRailY = 0.78;
+  const upperRailY = 1.56;
   makeBox(scene, ...alongBox(length, 0.58, 0.54), materials.wall, point(middle, 0.29), false, true);
   makeBox(scene, ...alongBox(length, 0.14, 0.66), materials.cap, point(middle, 0.65), false, true);
-  makeBox(scene, ...alongBox(length, 0.1, 0.12), materials.iron, point(middle, 1.02), false, true);
-  makeBox(scene, ...alongBox(length, 0.1, 0.12), materials.iron, point(middle, 1.47), false, true);
+  makeBox(scene, ...alongBox(length, 0.09, 0.1), materials.iron, point(middle, lowerRailY), false, true);
+  makeBox(scene, ...alongBox(length, 0.09, 0.1), materials.iron, point(middle, upperRailY), false, true);
 
+  const pierPositions = [];
   for (let along = start; along <= end + 0.01; along += 4.6) {
     const position = Math.min(along, end);
     if (skipStartPier && Math.abs(position - start) < 0.01) continue;
     if (skipEndPier && Math.abs(position - end) < 0.01) continue;
+    pierPositions.push(position);
     makeBox(scene, 0.72, 1.76, 0.72, materials.pier, point(position, 0.88), true, true);
     makeBox(scene, 0.9, 0.14, 0.9, materials.cap, point(position, 1.79), false);
   }
-  for (let along = start + 0.9; along < end - 0.45; along += 1.05) {
-    makeBox(scene, ...alongBox(0.09, 0.74, 0.09), materials.iron, point(along, 1.25), false, true);
+  const picketHeight = upperRailY - lowerRailY;
+  const picketY = (upperRailY + lowerRailY) / 2;
+  for (let along = start + 0.45; along < end - 0.3; along += 0.82) {
+    if (pierPositions.some((pierPosition) => Math.abs(along - pierPosition) < 0.42)) continue;
+    makeBox(scene, ...alongBox(0.075, picketHeight, 0.075), materials.iron, point(along, picketY), false, true);
   }
 }
 
@@ -1297,7 +1304,7 @@ function buildStonePerimeter() {
     wall: makeMaterial(0x9b947f, 0.94),
     pier: makeMaterial(0xb7ad95, 0.9),
     cap: makeMaterial(0xd0c3a4, 0.82),
-    iron: makeMaterial(0x414945, 0.56, 0.48),
+    iron: makeMaterial(0x4a534e, 0.48, 0.44),
   };
   const sideStart = -21;
   const sideEnd = MAP_BOUNDS.maxZ;
@@ -1307,6 +1314,10 @@ function buildStonePerimeter() {
   buildStoneFenceRun("z", -37, sideStart, sideEnd, materials);
   buildStoneFenceRun("z", 37, sideStart, sideEnd, materials);
   buildStoneFenceRun("x", sideEnd, -37, 37, materials);
+  for (const x of [-15, 15]) {
+    makeBox(scene, 0.72, 1.76, 0.72, materials.pier, [x, 0.88, sideStart], true, true);
+    makeBox(scene, 0.9, 0.14, 0.9, materials.cap, [x, 1.79, sideStart], false);
+  }
 }
 
 function buildCampusNameWall() {
