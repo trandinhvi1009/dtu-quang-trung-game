@@ -2497,11 +2497,11 @@ function startStudentDeparture(automatic = false) {
   departing.forEach((student, index) => {
     student.visual.root.visible = true;
     student.bike.rotation.y = 0;
-    const laneOffset = index * 2.1;
+    const queueZ = WORLD.exitStopZ + index * 2.2;
     setRoute(student, [
-      { x: 0, z: 12 + laneOffset },
-      { x: WORLD.exitLaneX, z: -5 - laneOffset },
-      { x: WORLD.exitLaneX, z: WORLD.exitStopZ - laneOffset },
+      { x: 0, z: 12 },
+      { x: WORLD.exitLaneX, z: -5 },
+      { x: WORLD.exitLaneX, z: queueZ },
     ], "toExit");
   });
   showToast(automatic
