@@ -37,9 +37,10 @@ const WORLD = {
   parkingDepth: 18,
 };
 const PARKING_COLUMNS = 7;
-const PARKING_ROWS = 2;
-const PARKING_SLOT_COUNT = PARKING_COLUMNS * PARKING_ROWS;
+const PARKING_ROWS = 3;
 const PARKING_SLOT_SPACING = 2.65;
+const PARKING_ROW_SPACING = 5.5;
+const PARKING_COLUMN_CLEARANCE = 1.15;
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 4.8;
@@ -548,6 +549,7 @@ const benches = [];
 const sleepBeds = [];
 const blockingObjects = [];
 const playerColliders = [];
+const parkingColumnBounds = [];
 const playerRadius = 0.38;
 
 const playerStart = new THREE.Vector3(WORLD.entryLaneX, 0, -5);
@@ -1945,9 +1947,16 @@ function buildSchoolBuilding() {
     let parkingSignMountDistance = Infinity;
     const parkingSignTargetX = WORLD.parkingX + WORLD.parkingWidth / 2 + 0.2;
     source.traverse((object) => {
-      if (object.name !== "Bridge_Support_Column" && object.name !== "Bridge_Pier_Plinth") return;
+      const isParkingSupport = object.name === "Bridge_Support_Column" || object.name === "Bridge_Pier_Plinth";
+      if (!isParkingSupport) return;
       const supportBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
       if (supportBounds.isEmpty()) return;
+      parkingColumnBounds.push({
+        minX: supportBounds.min.x,
+        maxX: supportBounds.max.x,
+        minZ: supportBounds.min.z,
+        maxZ: supportBounds.max.z,
+      });
       if (object.name === "Bridge_Support_Column") {
         const center = supportBounds.getCenter(new THREE.Vector3());
         const distance = (center.x - parkingSignTargetX) ** 2 + (center.z - WORLD.parkingZ) ** 2;
@@ -2089,8 +2098,7 @@ function buildParkingShelter() {
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX - WORLD.parkingWidth / 2 - 0.17, 0.1, WORLD.parkingZ], false);
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX + WORLD.parkingWidth / 2 + 0.17, 0.1, WORLD.parkingZ], false);
 
-  for (let slot = 0; slot < PARKING_SLOT_COUNT; slot += 1) {
-    const { x, z } = getParkingSlotPosition(slot);
+  for (const { x, z } of getParkingSlotPositions()) {
     makeBox(scene, 2.4, 0.004, 0.08, line, [x, 0.018, z - 1.5], false);
     makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
     makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
@@ -2708,20 +2716,40 @@ function spawnStudent() {
     valid: Math.random() > 0.16,
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
-  student.slot = nextBikeSlot++ % PARKING_SLOT_COUNT;
+  student.slot = nextBikeSlot++ % getParkingSlotPositions().length;
   const queueOffset = waitingCount * 2.3;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
   students.push(student);
 }
 
-function getParkingSlotPosition(slot) {
-  const column = slot % PARKING_COLUMNS;
-  const row = Math.floor(slot / PARKING_COLUMNS);
+function getParkingSlotPositions() {
   const firstColumnX = WORLD.parkingX - ((PARKING_COLUMNS - 1) * PARKING_SLOT_SPACING) / 2;
-  return {
-    x: firstColumnX + column * PARKING_SLOT_SPACING,
-    z: WORLD.parkingZ - 4.7 + row * 8.5,
-  };
+  const firstRowZ = WORLD.parkingZ - ((PARKING_ROWS - 1) * PARKING_ROW_SPACING) / 2;
+  const slots = [];
+  for (let row = 0; row < PARKING_ROWS; row += 1) {
+    for (let column = 0; column < PARKING_COLUMNS; column += 1) {
+      const x = firstColumnX + column * PARKING_SLOT_SPACING;
+      const z = firstRowZ + row * PARKING_ROW_SPACING;
+      const minX = x - 1.2;
+      const maxX = x + 1.2;
+      const minZ = z - 1.5;
+      const maxZ = z + 1.5;
+      const overlapsColumn = parkingColumnBounds.some((bounds) => (
+        minX < bounds.maxX + PARKING_COLUMN_CLEARANCE
+        && maxX > bounds.minX - PARKING_COLUMN_CLEARANCE
+        && minZ < bounds.maxZ + PARKING_COLUMN_CLEARANCE
+        && maxZ > bounds.minZ - PARKING_COLUMN_CLEARANCE
+      ));
+      if (!overlapsColumn) slots.push({ x, z });
+    }
+  }
+  return slots;
+}
+
+function getParkingSlotPosition(slot) {
+  const slots = getParkingSlotPositions();
+  if (!slots.length) throw new Error("Không còn ô đỗ xe an toàn quanh các cột nhà xe.");
+  return slots[slot % slots.length];
 }
 
 function nextParkingPosition(student) {
@@ -3591,8 +3619,7 @@ function drawMinimap() {
   context.strokeRect(campusTop.x, campusTop.y, 74 * scale, worldDepth * scale);
   context.strokeStyle = "#d6c477";
   context.lineWidth = 1;
-  for (let slot = 0; slot < PARKING_SLOT_COUNT; slot += 1) {
-    const { x, z } = getParkingSlotPosition(slot);
+  for (const { x, z } of getParkingSlotPositions()) {
     const topLeft = toMap(x - 1.2, z + 1.5);
     context.strokeRect(topLeft.x, topLeft.y, 2.4 * scale, 3 * scale);
   }
