@@ -40,7 +40,7 @@ const PARKING_COLUMNS = 7;
 const PARKING_ROWS = 3;
 const PARKING_SLOT_SPACING = 2.65;
 const PARKING_ROW_SPACING = 5.5;
-const PARKING_COLUMN_CLEARANCE = 1.15;
+const PARKING_COLUMN_CLEARANCE = 0.5;
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 4.8;
@@ -1101,42 +1101,58 @@ function addPlayerCircleCollider(x, z, radius, maxY) {
   });
 }
 
+function addPlayerBoxCollider(bounds, jumpable = false) {
+  if (bounds.isEmpty()) return;
+  playerColliders.push({
+    kind: "box",
+    minX: bounds.min.x,
+    maxX: bounds.max.x,
+    minY: bounds.min.y,
+    maxY: bounds.max.y,
+    minZ: bounds.min.z,
+    maxZ: bounds.max.z,
+    jumpable,
+  });
+}
+
 function buildPlayerColliders() {
   scene.updateMatrixWorld(true);
   for (const object of blockingObjects) {
     const bounds = new THREE.Box3().setFromObject(object);
-    if (!bounds.isEmpty()) {
-      const width = bounds.max.x - bounds.min.x;
-      const depth = bounds.max.z - bounds.min.z;
-      playerColliders.push({
-        kind: "box",
-        minX: bounds.min.x,
-        maxX: bounds.max.x,
-        minY: bounds.min.y,
-        maxY: bounds.max.y,
-        minZ: bounds.min.z,
-        maxZ: bounds.max.z,
-        jumpable: bounds.min.y <= 0.15
-          && bounds.max.y <= MAX_JUMPABLE_OBSTACLE_HEIGHT
-          && Math.min(width, depth) <= MAX_JUMPABLE_OBSTACLE_WIDTH
-          && Math.max(width, depth) <= MAX_JUMPABLE_OBSTACLE_SPAN,
-      });
-    }
+    if (bounds.isEmpty()) continue;
+    const width = bounds.max.x - bounds.min.x;
+    const depth = bounds.max.z - bounds.min.z;
+    const jumpable = bounds.min.y <= 0.15
+      && bounds.max.y <= MAX_JUMPABLE_OBSTACLE_HEIGHT
+      && Math.min(width, depth) <= MAX_JUMPABLE_OBSTACLE_WIDTH
+      && Math.max(width, depth) <= MAX_JUMPABLE_OBSTACLE_SPAN;
+    addPlayerBoxCollider(bounds, jumpable);
   }
 }
 
 function overlapsPlayerCollider(x, z, collider) {
   if (collider.kind === "circle") {
-    const combinedRadius = playerRadius + collider.radius;
-    const dx = x - collider.x;
-    const dz = z - collider.z;
-    return dx * dx + dz * dz < combinedRadius * combinedRadius;
+    return overlapsPlayerCircle(x, z, collider.x, collider.z, collider.radius);
   }
   const closestX = THREE.MathUtils.clamp(x, collider.minX, collider.maxX);
   const closestZ = THREE.MathUtils.clamp(z, collider.minZ, collider.maxZ);
   const dx = x - closestX;
   const dz = z - closestZ;
   return dx * dx + dz * dz < playerRadius * playerRadius;
+}
+
+function overlapsPlayerCircle(x, z, centerX, centerZ, radius) {
+  const combinedRadius = playerRadius + radius;
+  const dx = x - centerX;
+  const dz = z - centerZ;
+  return dx * dx + dz * dz < combinedRadius * combinedRadius;
+}
+
+function overlapsDynamicActor(x, z, actor) {
+  if (!actor.root.visible) return false;
+  const { x: actorX, z: actorZ } = actor.root.position;
+  return (actor.bike.visible && overlapsPlayerCircle(x, z, actorX - 0.54, actorZ, 0.62))
+    || (actor.visual.root.visible && overlapsPlayerCircle(x, z, actorX + 0.63, actorZ - 0.02, 0.34));
 }
 
 function containsPlayerCenter(x, z, collider) {
@@ -1157,6 +1173,8 @@ function canPlayerOccupy(x, z, playerY = 0) {
     if (collider.jumpable && playerY >= collider.maxY - 0.02) continue;
     return false;
   }
+  for (const actor of students) if (overlapsDynamicActor(x, z, actor)) return false;
+  for (const actor of employees) if (overlapsDynamicActor(x, z, actor)) return false;
   return true;
 }
 
@@ -1701,6 +1719,15 @@ function buildGuardOffice() {
     officeDoor = office.getObjectByName("Entrance_Door_Hinge");
     if (!officeDoor) throw new Error("Model phòng ban thiếu cửa Entrance_Door_Hinge.");
     scene.updateMatrixWorld(true);
+    office.traverse((object) => {
+      if (!object.isMesh || !object.visible) return;
+      let ancestor = object;
+      while (ancestor && ancestor !== office && ancestor !== officeDoor) ancestor = ancestor.parent;
+      if (ancestor === officeDoor) return;
+      const bounds = new THREE.Box3().setFromObject(object);
+      if (bounds.isEmpty() || bounds.max.y <= 0.2 || bounds.min.y >= PLAYER_HEIGHT) return;
+      addPlayerBoxCollider(bounds);
+    });
     const doorBounds = new THREE.Box3().setFromObject(officeDoor);
     officeDoorCollider = {
       kind: "box",
@@ -1932,22 +1959,13 @@ function buildSchoolBuilding() {
       const part = source.getObjectByName(name);
       if (!part) throw new Error(`Model trường thiếu phần va chạm ${name}.`);
       const partBounds = new THREE.Box3().setFromObject(part).applyMatrix4(sourceToWorld);
-      playerColliders.push({
-        kind: "box",
-        minX: partBounds.min.x,
-        maxX: partBounds.max.x,
-        minY: partBounds.min.y,
-        maxY: partBounds.max.y,
-        minZ: partBounds.min.z,
-        maxZ: partBounds.max.z,
-        jumpable: false,
-      });
+      addPlayerBoxCollider(partBounds);
     }
     let parkingSignMountBounds = null;
     let parkingSignMountDistance = Infinity;
     const parkingSignTargetX = WORLD.parkingX + WORLD.parkingWidth / 2 + 0.2;
     source.traverse((object) => {
-      const isParkingSupport = object.name === "Bridge_Support_Column" || object.name === "Bridge_Pier_Plinth";
+      const isParkingSupport = object.name.startsWith("Bridge_Support_Column") || object.name.startsWith("Bridge_Pier_Plinth");
       if (!isParkingSupport) return;
       const supportBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
       if (supportBounds.isEmpty()) return;
@@ -1966,16 +1984,7 @@ function buildSchoolBuilding() {
           parkingSignMountDistance = distance;
         }
       }
-      playerColliders.push({
-        kind: "box",
-        minX: supportBounds.min.x,
-        maxX: supportBounds.max.x,
-        minY: supportBounds.min.y,
-        maxY: supportBounds.max.y,
-        minZ: supportBounds.min.z,
-        maxZ: supportBounds.max.z,
-        jumpable: false,
-      });
+      addPlayerBoxCollider(supportBounds);
     });
 
     const batches = new Map();
@@ -2190,6 +2199,7 @@ function buildLandscaping() {
     bench.position.set(x, 0, z);
     bench.rotation.y = benchTemplate ? Math.PI - yaw : Math.PI / 2 - yaw;
     scene.add(bench);
+    blockingObjects.push(bench);
     benches.push({
       position: new THREE.Vector3(x, 0, z),
       rotation: yaw,
