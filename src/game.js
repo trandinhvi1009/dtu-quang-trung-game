@@ -11,8 +11,10 @@ const GAME_SOUND_KEY = `${SAVE_KEY}-game-sounds`;
 const GAME_SOUND_VOLUME_KEY = `${SAVE_KEY}-game-sound-volume`;
 const sceneRoot = $("#scene-root");
 const startScreen = $("#start-screen");
+const titleScreen = $("#title-screen");
 const shiftBriefing = $("#shift-briefing");
 const startButton = $("#start-button");
+const titleStartButton = $("#title-start-button");
 const beginShiftButton = $("#begin-shift-button");
 const loadStatus = $("#load-status");
 const loadingError = $("#loading-error");
@@ -666,23 +668,39 @@ function updateProfileSetupState() {
   const gender = $("#setup-gender");
   const birthDate = $("#setup-birthdate");
   const name = $("#setup-name");
-  const genderValid = PROFILE_GENDERS.includes(gender.value);
-  birthDate.disabled = !genderValid;
-  if (!genderValid) birthDate.value = "";
-  const birthDateValid = genderValid && isValidBirthDate(birthDate.value);
-  name.disabled = !birthDateValid;
-  if (!birthDateValid) name.value = "";
   const nameValid = name.value.trim().length >= 2;
-  const complete = genderValid && birthDateValid && nameValid;
+  birthDate.disabled = !nameValid;
+  if (!nameValid) birthDate.value = "";
+  const birthDateValid = nameValid && isValidBirthDate(birthDate.value);
+  gender.disabled = !birthDateValid;
+  if (!birthDateValid) gender.value = "";
+  const genderValid = PROFILE_GENDERS.includes(gender.value);
+  const complete = nameValid && birthDateValid && genderValid;
   startButton.disabled = !assetsReady || !complete;
   $(".button-label").textContent = !assetsReady
     ? "ĐANG TẢI KHUÔN VIÊN"
     : complete ? "BẮT ĐẦU CA TRỰC" : "HOÀN TẤT HỒ SƠ";
-  $("#profile-setup-hint").textContent = !genderValid
-    ? "Chọn giới tính để mở bước tiếp theo."
-    : !birthDateValid ? "Chọn ngày sinh hợp lệ để tiếp tục."
-      : !nameValid ? "Nhập tên nhân vật (ít nhất 2 ký tự) để bắt đầu."
+  $("#profile-setup-hint").textContent = !nameValid
+    ? "Nhập tên nhân vật (ít nhất 2 ký tự) để tiếp tục."
+    : !birthDateValid ? "Chọn ngày sinh hợp lệ để mở bước tiếp theo."
+      : !genderValid ? "Chọn giới tính để hoàn tất hồ sơ."
         : "Thông tin được lưu trên thiết bị này và có thể sửa trong Cài đặt → Hồ sơ.";
+}
+
+function showProfileSetup() {
+  titleScreen.classList.add("is-hidden");
+  titleScreen.setAttribute("aria-hidden", "true");
+  startScreen.classList.remove("is-hidden");
+  startScreen.setAttribute("aria-hidden", "false");
+  $("#setup-name").focus();
+}
+
+function returnToTitle() {
+  startScreen.classList.add("is-hidden");
+  startScreen.setAttribute("aria-hidden", "true");
+  titleScreen.classList.remove("is-hidden");
+  titleScreen.setAttribute("aria-hidden", "false");
+  titleStartButton.focus();
 }
 
 function startGame(event) {
@@ -700,6 +718,7 @@ function startGame(event) {
   $("#briefing-player-name").textContent = save.profile.name;
   updateKeyHintLabels();
   startScreen.classList.add("is-hidden");
+  startScreen.setAttribute("aria-hidden", "true");
   shiftBriefing.hidden = false;
   beginShiftButton.focus();
 }
@@ -707,7 +726,8 @@ function startGame(event) {
 function returnToProfile() {
   shiftBriefing.hidden = true;
   startScreen.classList.remove("is-hidden");
-  startButton.focus();
+  startScreen.setAttribute("aria-hidden", "false");
+  $("#setup-name").focus();
 }
 
 function beginShift() {
@@ -3782,7 +3802,6 @@ function updateShiftClock() {
   const hour = String(Math.floor(total / 60)).padStart(2, "0");
   const minute = String(total % 60).padStart(2, "0");
   $("#shift-clock").textContent = `${hour}:${minute}`;
-  $("#start-clock").textContent = `${hour}:${minute}`;
   const period = total < 5 * 60 ? "BAN ĐÊM"
     : total < MORNING_MINUTE ? "BÌNH MINH"
       : total < 11 * 60 ? "BUỔI SÁNG"
@@ -3896,6 +3915,8 @@ function configureControls() {
   window.addEventListener("resize", resize);
   $("#camera-button").addEventListener("click", () => setCameraMode());
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
+  titleStartButton.addEventListener("click", showProfileSetup);
+  $("#profile-back-button").addEventListener("click", returnToTitle);
   $("#profile-setup").addEventListener("input", updateProfileSetupState);
   $("#profile-setup").addEventListener("change", updateProfileSetupState);
   $("#profile-setup").addEventListener("submit", startGame);
@@ -3979,7 +4000,7 @@ async function loadCharacterAssets() {
     loadingError.style.display = "block";
     loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
   } else {
-    loadStatus.textContent = "Trường học 6 tầng, phòng trực ban mới, nhân vật, ghế đá và 2 mẫu xe máy đã sẵn sàng.";
+    loadStatus.textContent = "Cảnh 3D đã sẵn sàng.";
   }
 }
 

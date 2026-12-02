@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#101a22">
+    <meta name="theme-color" content="#f5f9ff">
     <meta name="description" content="Trò chơi mô phỏng bảo vệ cổng trường và sắp xếp xe tại Đại học Duy Tân, cơ sở Quang Trung.">
     <title>Ca Trực Quang Trung | Duy Tân</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,79 +25,62 @@
       <div id="scene-root"></div>
       <div class="vignette" aria-hidden="true"></div>
 
-      <section id="start-screen" class="start-screen">
+      <section id="title-screen" class="title-screen" aria-label="Màn hình bắt đầu ca trực">
+        <button id="title-start-button" class="title-screen__start" type="button" aria-label="Bắt đầu ca trực và tạo hồ sơ nhân vật"></button>
+      </section>
+
+      <section id="start-screen" class="start-screen is-hidden" aria-hidden="true">
         <div class="start-topbar">
           <div class="brand-lockup">
-            <div class="brand-mark">DT</div>
+            <div class="brand-mark"><img src="./assets/images/duy-tan-logo.png" alt="Logo Đại học Duy Tân" draggable="false"></div>
             <div>
               <span class="eyebrow">MÔ PHỎNG CA TRỰC · ĐÀ NẴNG</span>
               <div class="brand-name">DUY TÂN <span>QUANG TRUNG</span></div>
             </div>
           </div>
-          <div class="start-session-tag"><span class="live-dot"></span><span>CA TRỰC · QUANG TRUNG</span><strong id="start-clock">07:30</strong></div>
+          <button id="profile-back-button" class="button button-quiet profile-back-button" type="button">← MÀN HÌNH CHÍNH</button>
         </div>
 
         <div class="start-layout">
           <div class="start-card">
             <div class="start-copy">
-              <p class="eyebrow">MỘT NGÀY Ở CỔNG TRƯỜNG <span class="start-edition">/ 01</span></p>
-              <h1>Giữ nhịp<br><em>khuôn viên.</em></h1>
-              <p class="start-description">Bắt đầu ca trực tại Đại học Duy Tân. Kiểm tra thẻ, sắp xếp xe và điều phối sinh viên tan học để xây dựng danh tiếng của bạn.</p>
+              <p class="eyebrow">CA TRỰC · CƠ SỞ QUANG TRUNG</p>
+              <h1>Tạo hồ sơ<br><em>ca trực.</em></h1>
+              <p class="start-description">Nhập thông tin nhân vật để bắt đầu ca bảo vệ tại Đại học Duy Tân.</p>
             </div>
             <form id="profile-setup" class="profile-setup">
               <div class="profile-setup-heading">
-                <div><span class="eyebrow">HỒ SƠ NHÂN VẬT</span><strong>Thiết lập trước khi vào ca</strong></div>
-                <span class="profile-step-count">01 → 03</span>
+                <div><span class="eyebrow">HỒ SƠ NHÂN VẬT</span><strong>Thông tin nhân vật</strong></div>
               </div>
               <div class="profile-setup-fields">
                 <label class="profile-setup-field">
-                  <span><b>01</b> Giới tính</span>
-                  <select id="setup-gender" required>
-                    <option value="">Chọn giới tính</option>
-                    <option value="nam">Nam</option>
-                    <option value="nu">Nữ</option>
-                    <option value="khac">Khác / Không muốn nêu</option>
-                  </select>
+                  <span><b>01</b> Tên nhân vật</span>
+                  <input id="setup-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Nhập tên nhân vật" required>
                 </label>
                 <label class="profile-setup-field">
                   <span><b>02</b> Ngày tháng năm sinh</span>
                   <input id="setup-birthdate" type="date" required disabled>
                 </label>
                 <label class="profile-setup-field">
-                  <span><b>03</b> Tên nhân vật</span>
-                  <input id="setup-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" placeholder="Tên sẽ hiện trên giao diện" required disabled>
+                  <span><b>03</b> Giới tính</span>
+                  <select id="setup-gender" required disabled>
+                    <option value="">Chọn giới tính</option>
+                    <option value="nam">Nam</option>
+                    <option value="nu">Nữ</option>
+                    <option value="khac">Khác / Không muốn nêu</option>
+                  </select>
                 </label>
               </div>
-              <p id="profile-setup-hint" class="profile-setup-hint">Chọn giới tính để mở bước tiếp theo.</p>
+              <p id="profile-setup-hint" class="profile-setup-hint">Nhập tên nhân vật (ít nhất 2 ký tự) để tiếp tục.</p>
               <button id="start-button" type="submit" class="button button-primary start-button" disabled>
                 <span class="button-label">ĐANG TẢI KHUÔN VIÊN</span><span class="button-arrow">↗</span>
               </button>
             </form>
-            <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D và nhân vật…</p>
+            <p id="load-status" class="load-status">Đang chuẩn bị cảnh 3D…</p>
           </div>
 
-          <aside class="start-briefing" aria-label="Nhiệm vụ trong ca trực">
-            <div class="briefing-heading"><span class="eyebrow">NHIỆM VỤ TRONG CA</span><span class="briefing-index">01 — 03</span></div>
-            <h2>Ca trực của bạn</h2>
-            <p class="briefing-intro">Mỗi lượt xử lý tốt giúp bạn tiến gần hơn tới cấp bậc tiếp theo.</p>
-            <div class="start-details">
-              <div><span class="detail-icon">01</span><span><strong>Kiểm thẻ tại cổng</strong><small>Phân luồng vào và ra an toàn</small></span></div>
-              <div><span class="detail-icon">02</span><span><strong>Sắp xe ngay ngắn</strong><small>Dẫn xe vào đúng ô nhà xe</small></span></div>
-              <div><span class="detail-icon">03</span><span><strong>Hoàn thành nhiệm vụ</strong><small>Nhận XP, tiền và lên cấp</small></span></div>
-            </div>
-            <div class="briefing-footer"><span class="briefing-mark">DT</span><span><strong>ĐẠI HỌC DUY TÂN</strong><small>CƠ SỞ QUANG TRUNG · ĐÀ NẴNG</small></span><span class="briefing-arrow">↗</span></div>
-          </div>
         </div>
 
-        <div class="start-bottom">
-          <p class="start-footnote"><span class="start-footnote-label">ĐIỀU KHIỂN</span><span><kbd data-key-hint="movement">W / A / S / D</kbd> DI CHUYỂN</span><i>·</i><span><kbd>MOUSE</kbd> QUAN SÁT</span><i>·</i><span><kbd data-key-hint="interact">E</kbd> TƯƠNG TÁC</span><i>·</i><span><kbd data-key-hint="jump">SPACE</kbd> NHẢY</span><i>·</i><span><kbd data-key-hint="camera">V</kbd> ĐỔI GÓC NHÌN</span></p>
-          <div class="start-location">
-            <span class="location-dot"></span>
-            <span>16.0747° N&nbsp; 108.2228° E</span>
-            <span class="location-divider"></span>
-            <span>HẢI CHÂU, ĐÀ NẴNG</span>
-          </div>
-        </div>
       </section>
 
       <section id="shift-briefing" class="shift-briefing-screen" aria-labelledby="shift-briefing-title" hidden>
@@ -142,7 +125,7 @@
           <div class="shift-briefing-footer">
             <button id="briefing-back-button" type="button" class="button button-quiet">QUAY LẠI HỒ SƠ</button>
             <button id="begin-shift-button" type="button" class="button button-primary shift-start-button">BẮT ĐẦU <span aria-hidden="true">↗</span></button>
-          </5div>
+          </div>
         </div>
       </section>
 
