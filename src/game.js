@@ -74,6 +74,23 @@ const WORLD_TIME_KEYFRAMES = [
   { minute: 1200, sky: 0x252d43, fog: 0x31394a, skyLight: 0x8493b2, groundLight: 0x292c38, ambient: 0.44, sun: 0, moon: 0.34, sunColor: 0x8795b8 },
   { minute: GAME_MINUTES_PER_DAY, sky: 0x101827, fog: 0x1b2533, skyLight: 0x7d8fb1, groundLight: 0x202530, ambient: 0.4, sun: 0, moon: 0.34, sunColor: 0x7188b0 },
 ];
+const WORLD_TIME_COLOR_FRAMES = WORLD_TIME_KEYFRAMES.map(({ sky, fog, skyLight, groundLight, sunColor }) => ({
+  sky: new THREE.Color(sky),
+  fog: new THREE.Color(fog),
+  skyLight: new THREE.Color(skyLight),
+  groundLight: new THREE.Color(groundLight),
+  sunColor: new THREE.Color(sunColor),
+}));
+const worldLightingFrame = {
+  sky: new THREE.Color(),
+  fog: new THREE.Color(),
+  skyLight: new THREE.Color(),
+  groundLight: new THREE.Color(),
+  sunColor: new THREE.Color(),
+  ambient: 0,
+  sun: 0,
+  moon: 0,
+};
 
 const ranks = [
   "BẢO VỆ TẬP SỰ",
@@ -526,7 +543,6 @@ let toastTimer = 0;
 let shiftElapsed = 0;
 let gameMinuteAccumulator = 0;
 let sleepTimer = 0;
-let worldLightingTimer = 0;
 let spawnTimer = 2.2;
 let staffTimer = 0;
 let mapTimer = 0;
@@ -535,6 +551,7 @@ let pitch = 0;
 let jumpVelocity = 0;
 let nextStudentId = 1;
 let nextBikeSlot = 0;
+let nextExitQueueOrder = 0;
 let assetWarningCount = 0;
 const pressedKeys = new Set();
 const capturedKeyCodes = new Set();
@@ -2375,7 +2392,11 @@ function createFallbackHuman(guard = false) {
   for (const side of [-1, 1]) {
     const leg = makeCylinder(group, 0.095, 0.12, 0.68, pants, [side * 0.12, 0.4, 0], 10);
     leg.rotation.z = side * 0.03;
-    makeBox(group, 0.19, 0.11, 0.32, shoes, [side * 0.12, 0.08, -0.05], false);
+    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.12, 3, 8), shoes);
+    shoe.scale.set(1, 1, 0.62);
+    shoe.rotation.x = Math.PI / 2;
+    shoe.position.set(side * 0.12, 0.065, -0.055);
+    group.add(shoe);
     const arm = makeCylinder(group, 0.065, 0.08, 0.57, shirt, [side * 0.34, 1.08, 0], 10);
     arm.rotation.z = side * 0.22;
     makeCylinder(group, 0.06, 0.07, 0.16, skin, [side * 0.4, 0.76, 0], 10).rotation.z = side * 0.2;
@@ -2480,6 +2501,7 @@ function createArticulatedGuard() {
 
 function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset = 0, showUniformOverlay = true) {
   const gear = new THREE.Group();
+  gear.userData.attachedParts = [];
   if (isGuard) {
     const hatItem = shopItems.find((item) => item.id === equipped.hat);
     const hatColor = new THREE.Color(hatItem?.color || "#243a38");
@@ -2509,8 +2531,23 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset
 
   const shoeItem = shopItems.find((item) => item.id === equipped.shoes);
   const shoeColor = shoeItem?.color || "#24211e";
-  makeBox(gear, 0.19, 0.1, 0.34, makeMaterial(shoeColor, 0.73), [-0.12, 0.08, -0.04], false);
-  makeBox(gear, 0.19, 0.1, 0.34, makeMaterial(shoeColor, 0.73), [0.12, 0.08, -0.04], false);
+  if (isGuard) {
+    for (const side of ["Left", "Right"]) {
+      const foot = group.getObjectByName(`${side}Foot`) || group.getObjectByName(`${side.toLowerCase()}Foot`);
+      if (!foot) continue;
+      const shoe = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.058, 0.11, 3, 8),
+        makeMaterial(shoeColor, 0.73),
+      );
+      shoe.scale.z = 0.62;
+      shoe.rotation.x = Math.PI / 2;
+      shoe.position.set(0, -0.025, 0.055);
+      shoe.castShadow = true;
+      shoe.receiveShadow = true;
+      foot.add(shoe);
+      gear.userData.attachedParts.push(shoe);
+    }
+  }
   if (equipped.accessory === "glasses") {
     const lens = new THREE.MeshStandardMaterial({ color: 0x172221, roughness: 0.2, metalness: 0.1 });
     makeBox(gear, 0.19, 0.055, 0.035, lens, [-0.105, 1.72 + hatYOffset, -0.2], false);
@@ -2519,6 +2556,16 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset
   }
   group.add(gear);
   return gear;
+}
+
+function disposeCharacterGear(gear) {
+  if (!gear) return;
+  for (const part of gear.userData.attachedParts || []) {
+    part.parent?.remove(part);
+    disposeObjectResources(part);
+  }
+  gear.parent?.remove(gear);
+  disposeObjectResources(gear);
 }
 
 function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
@@ -2629,12 +2676,10 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
 
 function applyPlayerGear() {
   if (!playerGear) return;
-  playerGear.parent?.remove(playerGear);
-  disposeObjectResources(playerGear);
+  disposeCharacterGear(playerGear);
   playerGear = createGear(playerVisual.root, save.equipped, true, playerVisual.gearHatYOffset, playerVisual.gearBodyYOffset);
   if (seatedVisual) {
-    seatedGear?.parent?.remove(seatedGear);
-    if (seatedGear) disposeObjectResources(seatedGear);
+    disposeCharacterGear(seatedGear);
     const options = seatedVisual.userData.gearOptions || {
       hatYOffset: 0,
       bodyYOffset: 0,
@@ -2808,6 +2853,7 @@ function startStudentDeparture(automatic = false) {
   departing.forEach((student, index) => {
     student.visual.root.visible = true;
     student.bike.rotation.y = 0;
+    student.exitQueueOrder = nextExitQueueOrder++;
     const queueZ = WORLD.exitStopZ + index * 2.2;
     setRoute(student, [
       { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
@@ -2815,6 +2861,7 @@ function startStudentDeparture(automatic = false) {
       { x: WORLD.exitLaneX, z: queueZ },
     ], "toExit");
   });
+  advanceExitQueue();
   showToast(automatic
     ? `Đến giờ tan học · ${departing.length} sinh viên đang dắt xe đến làn ra.`
     : `${departing.length} sinh viên đang dắt xe đến làn ra.`);
@@ -2858,7 +2905,11 @@ function updateActors(delta) {
         actor.visual.setMotion("idle");
       }
     } else if (actor.state === "leaving" || actor.state === "rejected") {
-      if (routeActor(actor, delta)) finishActor(actor);
+      if (routeActor(actor, delta)) {
+        const exitedThroughGate = actor.state === "leaving";
+        finishActor(actor);
+        if (exitedThroughGate) advanceExitQueue();
+      }
     } else if (actor.state === "waitingEntry" || actor.state === "needsParking" || actor.state === "waitingExit") {
       actor.waitTime += delta;
     } else if (actor.state === "parked") {
@@ -2943,8 +2994,32 @@ function alignBike(student) {
   award(18, 45, "Xe đã nằm gọn trong ô đỗ.");
 }
 
+function getExitQueueFront() {
+  return students
+    .filter((student) => student.state === "toExit" || student.state === "waitingExit" || student.state === "leaving")
+    .sort((a, b) => a.exitQueueOrder - b.exitQueueOrder)[0] || null;
+}
+
+function advanceExitQueue() {
+  const queued = students
+    .filter((student) => student.state === "toExit" || student.state === "waitingExit")
+    .sort((a, b) => a.exitQueueOrder - b.exitQueueOrder);
+
+  queued.forEach((student, index) => {
+    const targetZ = WORLD.exitStopZ + index * 2.2;
+    if (student.state === "toExit" && student.route.length) {
+      student.route[student.route.length - 1].set(WORLD.exitLaneX, 0, targetZ);
+      return;
+    }
+
+    if (targetZ < student.root.position.z - 0.3) {
+      setRoute(student, [{ x: WORLD.exitLaneX, z: targetZ }], "toExit");
+    }
+  });
+}
+
 function checkExit(student) {
-  if (student.state !== "waitingExit") return;
+  if (student.state !== "waitingExit" || student !== getExitQueueFront()) return;
   playCardScanSound();
   recordMission("exit");
   award(28, 70, "Đã kiểm tra thẻ ra cổng.");
@@ -2954,8 +3029,10 @@ function checkExit(student) {
 function getNearbyTarget() {
   let nearest = null;
   let nearestDistance = Infinity;
+  const exitQueueFront = getExitQueueFront();
   for (const student of students) {
     if (!["waitingEntry", "needsParking", "waitingExit"].includes(student.state)) continue;
+    if (student.state === "waitingExit" && student !== exitQueueFront) continue;
     const distance = Math.hypot(student.root.position.x - player.position.x, student.root.position.z - player.position.z);
     if (distance < nearestDistance) {
       nearestDistance = distance;
@@ -3416,8 +3493,7 @@ function rebuildSeatedGuardVisual() {
   if (seatedVisual) {
     scene.remove(seatedVisual);
     if (seatedGear) {
-      seatedGear.parent?.remove(seatedGear);
-      disposeObjectResources(seatedGear);
+      disposeCharacterGear(seatedGear);
     }
     if (!seatedVisual.userData.usesSharedModel) disposeObjectResources(seatedVisual);
   }
@@ -3690,28 +3766,30 @@ function drawMinimap() {
 
 function getWorldTimeFrame(minutes) {
   const minute = ((minutes % GAME_MINUTES_PER_DAY) + GAME_MINUTES_PER_DAY) % GAME_MINUTES_PER_DAY;
-  let lower = WORLD_TIME_KEYFRAMES[0];
-  let upper = WORLD_TIME_KEYFRAMES[WORLD_TIME_KEYFRAMES.length - 1];
+  let lowerIndex = 0;
+  let upperIndex = WORLD_TIME_KEYFRAMES.length - 1;
   for (let index = 1; index < WORLD_TIME_KEYFRAMES.length; index += 1) {
     if (minute <= WORLD_TIME_KEYFRAMES[index].minute) {
-      lower = WORLD_TIME_KEYFRAMES[index - 1];
-      upper = WORLD_TIME_KEYFRAMES[index];
+      lowerIndex = index - 1;
+      upperIndex = index;
       break;
     }
   }
+  const lower = WORLD_TIME_KEYFRAMES[lowerIndex];
+  const upper = WORLD_TIME_KEYFRAMES[upperIndex];
   const blend = (minute - lower.minute) / (upper.minute - lower.minute);
   const lerp = (a, b) => a + (b - a) * blend;
-  const lerpColor = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), blend);
-  return {
-    sky: lerpColor(lower.sky, upper.sky),
-    fog: lerpColor(lower.fog, upper.fog),
-    skyLight: lerpColor(lower.skyLight, upper.skyLight),
-    groundLight: lerpColor(lower.groundLight, upper.groundLight),
-    sunColor: lerpColor(lower.sunColor, upper.sunColor),
-    ambient: lerp(lower.ambient, upper.ambient),
-    sun: lerp(lower.sun, upper.sun),
-    moon: lerp(lower.moon, upper.moon),
-  };
+  const lowerColors = WORLD_TIME_COLOR_FRAMES[lowerIndex];
+  const upperColors = WORLD_TIME_COLOR_FRAMES[upperIndex];
+  worldLightingFrame.sky.lerpColors(lowerColors.sky, upperColors.sky, blend);
+  worldLightingFrame.fog.lerpColors(lowerColors.fog, upperColors.fog, blend);
+  worldLightingFrame.skyLight.lerpColors(lowerColors.skyLight, upperColors.skyLight, blend);
+  worldLightingFrame.groundLight.lerpColors(lowerColors.groundLight, upperColors.groundLight, blend);
+  worldLightingFrame.sunColor.lerpColors(lowerColors.sunColor, upperColors.sunColor, blend);
+  worldLightingFrame.ambient = lerp(lower.ambient, upper.ambient);
+  worldLightingFrame.sun = lerp(lower.sun, upper.sun);
+  worldLightingFrame.moon = lerp(lower.moon, upper.moon);
+  return worldLightingFrame;
 }
 
 function updateWorldLighting(minutes) {
@@ -3826,11 +3904,7 @@ function animate() {
     } else {
       shiftElapsed += delta;
       advanceGameTime(Math.min(frameDelta, 0.1));
-      worldLightingTimer += delta;
-      if (worldLightingTimer >= 0.12) {
-        updateWorldLighting(save.gameMinutes);
-        worldLightingTimer = 0;
-      }
+      updateWorldLighting(save.gameMinutes + gameMinuteAccumulator);
       updatePlayer(delta);
       updateOfficeDoor(delta);
       updateActors(delta);
