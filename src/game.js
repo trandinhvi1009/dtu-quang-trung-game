@@ -16,7 +16,6 @@ const shiftBriefing = $("#shift-briefing");
 const startButton = $("#start-button");
 const titleStartButton = $("#title-start-button");
 const beginShiftButton = $("#begin-shift-button");
-const loadStatus = $("#load-status");
 const loadingError = $("#loading-error");
 const canvasMap = $("#minimap");
 const mapContext = canvasMap.getContext("2d");
@@ -3998,9 +3997,6 @@ async function loadCharacterAssets() {
   if (assetWarningCount) {
     loadingError.textContent = "Một số model chưa tải được; game sẽ dùng model 3D dự phòng.";
     loadingError.style.display = "block";
-    loadStatus.textContent = "Một số model bị lỗi tải. Bạn vẫn có thể bắt đầu ca trực.";
-  } else {
-    loadStatus.textContent = "Cảnh 3D đã sẵn sàng.";
   }
 }
 
@@ -4024,7 +4020,6 @@ async function initialize() {
     animate();
   } catch (error) {
     console.error("Không thể khởi tạo game 3D.", error);
-    loadStatus.textContent = `Không khởi tạo được cảnh 3D: ${error instanceof Error ? error.message : String(error)}`;
     startButton.disabled = true;
     loadingError.textContent = "Cảnh 3D gặp lỗi khởi tạo. Hãy xem thông báo lỗi để biết nguyên nhân.";
     loadingError.style.display = "block";
