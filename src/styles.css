@@ -124,13 +124,11 @@ button { font: inherit; }
 .hud-wallet strong { font: 600 14px "DM Mono", monospace; }
 .hud-wallet small { margin-left: -3px; color: var(--muted); font: 7px "DM Mono", monospace; }
 .hud-actions { display: flex; align-items: stretch; gap: 5px; margin-left: auto; height: 48px; }
-.icon-button, .camera-button { border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; }
+.icon-button { border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; }
 .icon-button { min-width: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: rgba(234,240,237,.72); }
 .icon-button span { font-size: 17px; line-height: 19px; }
 .icon-button small { font: 7px "DM Mono", monospace; letter-spacing: .35px; }
-.icon-button:hover, .camera-button:hover { border-color: var(--line); background: rgba(255,255,255,.05); color: var(--accent); }
-.camera-button { min-width: 98px; display: flex; align-items: center; justify-content: center; gap: 7px; border-color: var(--line); color: var(--accent); font: 8px "DM Mono", monospace; letter-spacing: .4px; }
-.camera-button span:first-child { font-size: 16px; }
+.icon-button:hover { border-color: var(--line); background: rgba(255,255,255,.05); color: var(--accent); }
 .settings-button { min-width: 52px; }
 .settings-button span { font-size: 17px; line-height: 19px; }
 
@@ -377,8 +375,7 @@ button { font: inherit; }
 .xp-fill { background: linear-gradient(90deg, #526f98, #78b4ff); }
 .wallet-symbol { background: #e8f1ff; color: var(--accent); }
 .icon-button { color: #536981; }
-.icon-button:hover, .camera-button:hover { border-color: rgba(82, 111, 152, .16); background: #edf4ff; color: var(--accent); }
-.camera-button { border-color: rgba(58, 79, 111, .16); color: var(--accent); }
+.icon-button:hover { border-color: rgba(82, 111, 152, .16); background: #edf4ff; color: var(--accent); }
 .mission-peek, .mini-map-wrap { border-color: rgba(58, 79, 111, .16); background: rgba(255, 255, 255, .95); color: var(--ink); box-shadow: 0 12px 32px rgba(28, 48, 79, .12); backdrop-filter: blur(14px); }
 .mission-clock strong, .mission-launch { color: #193757; }
 .mission-launch { border-color: rgba(82, 111, 152, .18); background: #f2f7ff; }
@@ -491,8 +488,6 @@ button { font: inherit; }
   .hud-actions { gap: 0; }
   .icon-button { min-width: 44px; }
   .icon-button small { display: none; }
-  .camera-button { min-width: 37px; }
-  .camera-button span:last-child { display: none; }
   .mission-peek { top: 82px; left: 14px; right: auto; bottom: auto; width: min(220px, calc(50vw - 24px)); }
   .mini-map-wrap { top: 82px; right: 14px; width: 145px; height: 145px; }
   .panel { right: 12px; }
@@ -546,7 +541,6 @@ button { font: inherit; }
   .wallet-symbol { width: 19px; height: 19px; font-size: 10px; }
   .icon-button { min-width: 32px; }
   .icon-button span { font-size: 14px; }
-  .camera-button { min-width: 30px; }
   .mission-peek { top: 82px; left: 10px; width: min(170px, calc(50vw - 22px)); padding: 7px; }
   .mission-clock strong { font-size: 16px; }
   .mini-map-wrap { top: 82px; right: 10px; width: min(124px, 38vw); height: min(124px, 38vw); padding: 5px; }
@@ -857,8 +851,7 @@ button { font: inherit; }
 .xp-fill { background: linear-gradient(90deg, #718b8e, #a4b9b4); }
 .wallet-symbol { background: rgba(193, 174, 130, .14); color: #c8b78f; }
 .icon-button { color: rgba(228, 227, 216, .74); }
-.icon-button:hover, .camera-button:hover { border-color: rgba(218, 220, 205, .16); background: rgba(233, 232, 220, .07); color: #b6c7c5; }
-.camera-button { border-color: rgba(218, 220, 205, .16); color: #b6c7c5; }
+.icon-button:hover { border-color: rgba(218, 220, 205, .16); background: rgba(233, 232, 220, .07); color: #b6c7c5; }
 .mission-peek, .mini-map-wrap { border-color: rgba(218, 220, 205, .16); background: rgba(39, 46, 43, .9); color: #e4e3d8; box-shadow: 0 12px 30px rgba(14, 19, 18, .23); backdrop-filter: blur(13px); }
 .mission-clock strong, .mission-launch { color: #e2e2d8; }
 .mission-launch { border-color: rgba(145, 174, 180, .22); background: rgba(112, 139, 145, .14); }

@@ -158,7 +158,6 @@ const KEY_BINDING_SECTIONS = [
       { id: "sprint", label: "Chạy nhanh" },
       { id: "jump", label: "Nhảy" },
       { id: "interact", label: "Tương tác" },
-      { id: "camera", label: "Đổi góc nhìn" },
       { id: "missions", label: "Mở nhiệm vụ" },
       { id: "shop", label: "Mở cửa hàng" },
       { id: "inventory", label: "Mở tủ đồ" },
@@ -177,7 +176,6 @@ const DEFAULT_KEY_BINDINGS = {
   sprint: ["ShiftLeft", "ShiftRight"],
   jump: ["Space"],
   interact: ["KeyE"],
-  camera: ["KeyV"],
   missions: ["KeyJ"],
   map: ["KeyM"],
   shop: ["KeyB"],
@@ -3561,56 +3559,10 @@ function setupRenderer() {
 function cameraUpdate() {
   if (!player) return;
   if (playerVisual) playerVisual.root.rotation.y = Math.PI - yaw;
-  const forwardX = Math.sin(yaw);
-  const forwardZ = -Math.cos(yaw);
-  if (save.equipped.camera === "third" || camera.userData.thirdPerson) {
-    const target = new THREE.Vector3(player.position.x, player.position.y + (sitting ? 0.88 : 1.22), player.position.z);
-    const localX = player.position.x - GUARD_OFFICE_POSITION.x;
-    const localZ = player.position.z - GUARD_OFFICE_POSITION.z;
-    const insideOffice = Math.abs(localX) < GUARD_OFFICE_WIDTH / 2 + 0.05
-      && Math.abs(localZ) < GUARD_OFFICE_DEPTH / 2 + 0.2;
-    const distance = sitting ? 4.2 : insideOffice ? 2.8 : 9.2;
-    camera.position.set(player.position.x - forwardX * distance, player.position.y + (sitting ? 1.78 : insideOffice ? 2.25 : 4.2), player.position.z - forwardZ * distance);
-    if (insideOffice) {
-      const cameraInset = 0.08;
-      const minCameraX = GUARD_OFFICE_POSITION.x - GUARD_OFFICE_WIDTH / 2 + cameraInset;
-      const maxCameraX = GUARD_OFFICE_POSITION.x + GUARD_OFFICE_WIDTH / 2 - cameraInset;
-      const minCameraZ = GUARD_OFFICE_POSITION.z - GUARD_OFFICE_DEPTH / 2 + cameraInset;
-      const maxCameraZ = GUARD_OFFICE_POSITION.z + GUARD_OFFICE_DEPTH / 2 - cameraInset;
-      camera.position.x = THREE.MathUtils.clamp(
-        camera.position.x,
-        minCameraX,
-        maxCameraX,
-      );
-      camera.position.y = Math.min(camera.position.y, 2.82);
-      camera.position.z = THREE.MathUtils.clamp(
-        camera.position.z,
-        minCameraZ,
-        maxCameraZ,
-      );
-      if (Math.hypot(camera.position.x - player.position.x, camera.position.z - player.position.z) < 1.6) {
-        const inwardLength = Math.hypot(localX, localZ) || 1;
-        camera.position.x = THREE.MathUtils.clamp(
-          player.position.x - localX / inwardLength * 1.6,
-          minCameraX,
-          maxCameraX,
-        );
-        camera.position.z = THREE.MathUtils.clamp(
-          player.position.z - localZ / inwardLength * 1.6,
-          minCameraZ,
-          maxCameraZ,
-        );
-      }
-    }
-    camera.lookAt(target);
-    playerVisual.root.visible = !sitting;
-    seatedVisual.visible = sitting;
-  } else {
-    camera.position.set(player.position.x, player.position.y + (sitting ? 1.13 : 1.63), player.position.z);
-    camera.rotation.set(pitch, -yaw, 0);
-    playerVisual.root.visible = false;
-    seatedVisual.visible = false;
-  }
+  camera.position.set(player.position.x, player.position.y + (sitting ? 1.13 : 1.63), player.position.z);
+  camera.rotation.set(pitch, -yaw, 0);
+  playerVisual.root.visible = false;
+  seatedVisual.visible = false;
 }
 
 function updateOfficeDoor(delta) {
@@ -3622,19 +3574,6 @@ function updateOfficeDoor(delta) {
   const targetAngle = nearDoor ? -Math.PI / 2 : 0;
   officeDoorAngle += THREE.MathUtils.clamp(targetAngle - officeDoorAngle, -3.8 * delta, 3.8 * delta);
   officeDoor.rotation.y = officeDoorAngle;
-}
-
-let thirdPerson = false;
-function setCameraMode(value = !thirdPerson) {
-  thirdPerson = value;
-  if (camera) {
-    camera.userData.thirdPerson = thirdPerson;
-    camera.fov = thirdPerson ? 76 : 69;
-    camera.updateProjectionMatrix();
-  }
-  $("#camera-label").textContent = `GÓC NHÌN ${thirdPerson ? "3" : "1"}`;
-  $("#camera-button").title = `Đổi sang góc nhìn thứ ${thirdPerson ? "nhất" : "ba"} (${getKeyBindingLabel("camera")})`;
-  if (camera) cameraUpdate();
 }
 
 function resize() {
@@ -3967,7 +3906,6 @@ function configureControls() {
       return;
     }
     if (keyBindings.interact.includes(event.code)) interact();
-    if (keyBindings.camera.includes(event.code)) setCameraMode();
     if (keyBindings.missions.includes(event.code)) openPanel("missions");
     if (keyBindings.map.includes(event.code)) setMapExpanded(!mapExpanded);
     if (keyBindings.shop.includes(event.code)) openPanel("shop");
@@ -3986,7 +3924,6 @@ function configureControls() {
     capturedKeyCodes.clear();
   });
   window.addEventListener("resize", resize);
-  $("#camera-button").addEventListener("click", () => setCameraMode());
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
   titleStartButton.addEventListener("click", showProfileSetup);
   $("#profile-back-button").addEventListener("click", returnToTitle);
@@ -4086,7 +4023,6 @@ async function initialize() {
     configureControls();
     updateHud();
     updateShiftClock();
-    setCameraMode(false);
     rebuildSeatedGuardVisual();
     placeEmployees();
     assetsReady = true;
