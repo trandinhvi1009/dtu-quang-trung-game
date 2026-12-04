@@ -54,6 +54,7 @@ const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
 const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
 const MAX_JUMPABLE_OBSTACLE_SPAN = 5.5;
+const SCHOOL_DOOR_CLEARANCE = 1.15;
 const GAME_MINUTES_PER_DAY = 24 * 60;
 const GAME_MINUTES_PER_REAL_SECOND = 2;
 const MORNING_MINUTE = 6 * 60;
@@ -526,6 +527,8 @@ let playerGear;
 let schoolTemplate;
 let officeTemplate;
 let benchTemplate;
+let classroomRoutes = [];
+let classroomDoorways = [];
 let seatedVisual;
 let seatedGear;
 let pointerLocked = false;
@@ -1135,7 +1138,7 @@ function addPlayerCircleCollider(x, z, radius, maxY) {
   });
 }
 
-function addPlayerBoxCollider(bounds, jumpable = false) {
+function addPlayerBoxCollider(bounds, jumpable = false, schoolWall = false) {
   if (bounds.isEmpty()) return;
   playerColliders.push({
     kind: "box",
@@ -1146,6 +1149,7 @@ function addPlayerBoxCollider(bounds, jumpable = false) {
     minZ: bounds.min.z,
     maxZ: bounds.max.z,
     jumpable,
+    schoolWall,
   });
 }
 
@@ -1185,7 +1189,9 @@ function overlapsPlayerCircle(x, z, centerX, centerZ, radius) {
 function overlapsDynamicActor(x, z, actor) {
   if (!actor.root.visible) return false;
   const { x: actorX, z: actorZ } = actor.root.position;
-  return (actor.bike.visible && overlapsPlayerCircle(x, z, actorX - 0.54, actorZ, 0.62))
+  const bikeX = actor.bike.parent === actor.root ? actorX - 0.54 : actor.bike.position.x;
+  const bikeZ = actor.bike.parent === actor.root ? actorZ : actor.bike.position.z;
+  return (actor.bike.visible && overlapsPlayerCircle(x, z, bikeX, bikeZ, 0.62))
     || (actor.visual.root.visible && overlapsPlayerCircle(x, z, actorX + 0.63, actorZ - 0.02, 0.34));
 }
 
@@ -1201,6 +1207,9 @@ function containsPlayerCenter(x, z, collider) {
 function canPlayerOccupy(x, z, playerY = 0) {
   for (const collider of playerColliders) {
     if (collider === officeDoorCollider && officeDoorAngle < -0.5) continue;
+    if (collider.schoolWall && classroomDoorways.some((door) => (
+      Math.hypot(x - door.x, z - door.z) < SCHOOL_DOOR_CLEARANCE
+    ))) continue;
     if (!overlapsPlayerCollider(x, z, collider)) continue;
     // Allow walking beneath overhead structures (e.g., gate header beams).
     if (collider.minY !== undefined && playerY + PLAYER_HEIGHT <= collider.minY) continue;
@@ -1951,6 +1960,85 @@ function buildGuardOffice() {
   addNightLight(office, 0xffc97d, 0.5, 6, [0, 2.7, 0]);
 }
 
+function configureClassroomRoutes(source, sourceToWorld) {
+  const doors = [];
+  const floors = [];
+  source.traverse((object) => {
+    if (object.name.startsWith("Classroom_Door_Pivot") || object.name.startsWith("Classroom_Door_Leaf_Group")) {
+      const leaf = object.children.find((child) => child.name.startsWith("Classroom_Door_Leaf"));
+      const position = (leaf || object).getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld);
+      if (position.y <= 1.2) doors.push({ object, position });
+    } else if (object.name.startsWith("Classroom_Tile_Floor")) {
+      const bounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
+      const center = bounds.getCenter(new THREE.Vector3());
+      if (!bounds.isEmpty() && center.y <= 1) floors.push({ object, bounds, center });
+    }
+  });
+
+  classroomDoorways = doors.map(({ position }) => ({ x: position.x, z: position.z }));
+  const roomsByFloor = new Map();
+  for (const door of doors) {
+    const sameWingFloors = floors.filter((floor) => floor.object.parent === door.object.parent);
+    const candidates = sameWingFloors.length ? sameWingFloors : floors;
+    let nearestFloor = null;
+    let nearestDistance = Infinity;
+    for (const floor of candidates) {
+      const distance = Math.hypot(floor.center.x - door.position.x, floor.center.z - door.position.z);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestFloor = floor;
+      }
+    }
+    if (!nearestFloor || nearestDistance >= 16) continue;
+    const existing = roomsByFloor.get(nearestFloor.object);
+    if (!existing || nearestDistance < existing.distance) {
+      roomsByFloor.set(nearestFloor.object, { door, floor: nearestFloor, distance: nearestDistance });
+    }
+  }
+  const rooms = [...roomsByFloor.values()];
+
+  if (!rooms.length) {
+    throw new Error("Model trường không có cửa phòng học và sàn lớp ở tầng trệt.");
+  }
+
+  classroomRoutes = rooms.map((room) => {
+    const inward = new THREE.Vector2(
+      room.floor.center.x - room.door.position.x,
+      room.floor.center.z - room.door.position.z,
+    ).normalize();
+    const lateral = new THREE.Vector2(-inward.y, inward.x);
+    const doorToFloor = Math.hypot(
+      room.floor.center.x - room.door.position.x,
+      room.floor.center.z - room.door.position.z,
+    );
+    const rowSpacing = Math.min(0.65, Math.max(0.35, (doorToFloor - 0.65) / 4));
+    const seats = [];
+    for (let row = 0; row < 3; row += 1) {
+      for (let column = 0; column < 4; column += 1) {
+        const distance = 0.35 + rowSpacing * (row + 0.5);
+        const offset = (column - 1.5) * 0.58;
+        seats.push({
+          x: THREE.MathUtils.clamp(
+            room.door.position.x + inward.x * distance + lateral.x * offset,
+            room.floor.bounds.min.x + 0.5,
+            room.floor.bounds.max.x - 0.5,
+          ),
+          z: THREE.MathUtils.clamp(
+            room.door.position.z + inward.y * distance + lateral.y * offset,
+            room.floor.bounds.min.z + 0.5,
+            room.floor.bounds.max.z - 0.5,
+          ),
+        });
+      }
+    }
+    return {
+      door: { x: room.door.position.x, z: room.door.position.z },
+      seats,
+      nextSeatIndex: 0,
+    };
+  });
+}
+
 function buildSchoolBuilding() {
   if (schoolTemplate) {
     const source = schoolTemplate.getObjectByName("Main_6Story_Rounded_U_Building");
@@ -1964,7 +2052,7 @@ function buildSchoolBuilding() {
     const entranceBounds = new THREE.Box3().setFromObject(entrance);
     const dimensions = bounds.getSize(new THREE.Vector3());
     const scale = Math.min(
-      0.54,
+      0.56,
       (MAP_BOUNDS.maxX - MAP_BOUNDS.minX - 18) / dimensions.x,
       62 / dimensions.z,
     );
@@ -1982,19 +2070,23 @@ function buildSchoolBuilding() {
 
     building.updateMatrixWorld(true);
     const sourceToWorld = building.matrixWorld.clone().multiply(source.matrixWorld.clone().invert());
-    const colliderParts = [
-      "Left_Wing_6F",
-      "Right_Wing_6F",
-      "Rear_Base_Wing_6F",
-      "Rounded_Corner_BackLeft_6F",
-      "Rounded_Corner_BackRight_6F",
-    ];
-    for (const name of colliderParts) {
-      const part = source.getObjectByName(name);
-      if (!part) throw new Error(`Model trường thiếu phần va chạm ${name}.`);
-      const partBounds = new THREE.Box3().setFromObject(part).applyMatrix4(sourceToWorld);
-      addPlayerBoxCollider(partBounds);
-    }
+    configureClassroomRoutes(source, sourceToWorld);
+    source.traverse((object) => {
+      if (!object.name.startsWith("Classroom_Door_Leaf_Group")) return;
+      const leaf = object.children.find((child) => child.name.startsWith("Classroom_Door_Leaf"));
+      const position = (leaf || object).getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld);
+      if (position.y <= 1.2) object.rotation.y += Math.PI / 2;
+    });
+    schoolTemplate.updateMatrixWorld(true);
+    source.traverse((object) => {
+      const isWall = object.name.startsWith("Classroom_Partition_Wall")
+        || object.name.startsWith("Stairwell_Partition_Wall");
+      if (!object.isMesh || !isWall) return;
+      const wallBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
+      const wallSize = wallBounds.getSize(new THREE.Vector3());
+      if (wallBounds.isEmpty() || wallSize.y < 1.65 || Math.min(wallSize.x, wallSize.z) > 0.9) return;
+      addPlayerBoxCollider(wallBounds, false, true);
+    });
     let parkingSignMountBounds = null;
     let parkingSignMountDistance = Infinity;
     const parkingSignTargetX = WORLD.parkingX + WORLD.parkingWidth / 2 + 0.2;
@@ -2120,6 +2212,15 @@ function buildSchoolBuilding() {
     makeBox(scene, 17 + step * 0.8, 0.22, 0.85, step % 2 ? trim : warmStone, [0, 0.11 + step * 0.22, 31.7 + step * 0.78], false);
   }
   building.position.set(0, 0, 48);
+  classroomDoorways = [];
+  classroomRoutes = [{
+    door: { x: 0, z: 40.7 },
+    seats: Array.from({ length: 12 }, (_, index) => ({
+      x: -3 + (index % 4) * 2,
+      z: 42 + Math.floor(index / 4) * 1.1,
+    })),
+    nextSeatIndex: 0,
+  }];
 }
 
 function buildParkingShelter() {
@@ -2843,7 +2944,7 @@ function startStudentDeparture(automatic = false) {
     showToast("Chưa đến giờ tan học. Ca chiều chỉ được ra cổng lúc 17:30.", "warn");
     return;
   }
-  const departing = students.filter((student) => ["parked", "needsParking", "toParking"].includes(student.state));
+  const departing = students.filter((student) => ["inClass", "toClass", "parked", "needsParking", "toParking"].includes(student.state));
   if (!departing.length) {
     if (!automatic) showToast("Chưa có xe trong nhà xe. Hãy kiểm tra thẻ vào và xếp xe trước.", "warn");
     return;
@@ -2853,16 +2954,27 @@ function startStudentDeparture(automatic = false) {
     student.bike.rotation.y = 0;
     student.exitQueueOrder = nextExitQueueOrder++;
     const queueZ = WORLD.exitStopZ + index * 2.2;
-    setRoute(student, [
-      { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
-      { x: WORLD.exitLaneX, z: -5 },
-      { x: WORLD.exitLaneX, z: queueZ },
-    ], "toExit");
+    if (student.state === "inClass" || student.state === "toClass") {
+      student.root.visible = true;
+      const parking = student.bikeParkingPosition;
+      const classroom = student.classroomRoute || classroomRoutes[0];
+      setRoute(student, [
+        classroom.door,
+        { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+        { x: parking.x, z: parking.z },
+      ], "toBike");
+    } else {
+      setRoute(student, [
+        { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+        { x: WORLD.exitLaneX, z: -5 },
+        { x: WORLD.exitLaneX, z: queueZ },
+      ], "toExit");
+    }
   });
   advanceExitQueue();
   showToast(automatic
-    ? `Đến giờ tan học · ${departing.length} sinh viên đang dắt xe đến làn ra.`
-    : `${departing.length} sinh viên đang dắt xe đến làn ra.`);
+    ? `Đến giờ tan học · ${departing.length} sinh viên đang ra lấy xe.`
+    : `${departing.length} sinh viên đang ra lấy xe.`);
   if (!automatic) closePanel();
 }
 
@@ -2875,6 +2987,7 @@ function redirectPendingEntriesAfterClass() {
 
 function finishActor(actor) {
   scene.remove(actor.root);
+  actor.bike.removeFromParent();
   if (!actor.bike.userData.sharedTemplateKey) disposeObjectResources(actor.bike);
   disposeObjectResources(actor.visual.gear);
   if (!characterTemplates[actor.modelKey]) disposeObjectResources(actor.visual.model);
@@ -2897,6 +3010,25 @@ function updateActors(delta) {
         actor.bike.rotation.y = 0.18;
         showToast(`${actor.name} đã đưa xe vào nhà xe. Căn xe vào ô vàng bằng E.`);
       }
+    } else if (actor.state === "toClass") {
+      if (routeActor(actor, delta)) {
+        actor.state = "inClass";
+        actor.waitTime = 0;
+        actor.visual.setMotion("sit");
+        actor.root.rotation.y = 0;
+        showToast(`${actor.name} đã vào phòng học.`);
+      }
+    } else if (actor.state === "toBike") {
+      if (routeActor(actor, delta)) {
+        collectStudentBike(actor);
+        const queueZ = WORLD.exitStopZ + actor.exitQueueOrder * 2.2;
+        setRoute(actor, [
+          { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+          { x: WORLD.exitLaneX, z: -5 },
+          { x: WORLD.exitLaneX, z: queueZ },
+        ], "toExit");
+        advanceExitQueue();
+      }
     } else if (actor.state === "toExit") {
       if (routeActor(actor, delta)) {
         actor.state = "waitingExit";
@@ -2908,7 +3040,7 @@ function updateActors(delta) {
         finishActor(actor);
         if (exitedThroughGate) advanceExitQueue();
       }
-    } else if (actor.state === "waitingEntry" || actor.state === "needsParking" || actor.state === "waitingExit") {
+    } else if (actor.state === "waitingEntry" || actor.state === "needsParking" || actor.state === "waitingExit" || actor.state === "inClass") {
       actor.waitTime += delta;
     } else if (actor.state === "parked") {
       actor.waitTime += delta;
@@ -2978,6 +3110,43 @@ function advanceEntryQueue() {
   });
 }
 
+function parkBikeForClass(student) {
+  const position = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  student.root.updateMatrixWorld(true);
+  student.bike.getWorldPosition(position);
+  student.bike.getWorldQuaternion(rotation);
+  student.bike.getWorldScale(scale);
+  student.bike.removeFromParent();
+  scene.add(student.bike);
+  student.bike.position.copy(position);
+  student.bike.quaternion.copy(rotation);
+  student.bike.scale.copy(scale);
+  student.bikeParkingPosition = student.root.position.clone();
+
+  const classroom = classroomRoutes[Math.floor(Math.random() * classroomRoutes.length)];
+  student.classroomRoute = classroom;
+  student.classSeatIndex = classroom.nextSeatIndex % classroom.seats.length;
+  classroom.nextSeatIndex += 1;
+  student.visual.root.visible = true;
+  setRoute(student, [
+    { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+    classroom.door,
+    classroom.seats[student.classSeatIndex],
+  ], "toClass");
+}
+
+function collectStudentBike(student) {
+  student.root.position.copy(student.bikeParkingPosition);
+  student.root.rotation.set(0, 0, 0);
+  student.bike.removeFromParent();
+  student.root.add(student.bike);
+  student.bike.position.set(-0.54, 0, 0);
+  student.bike.rotation.set(0, 0, 0);
+  student.bike.scale.set(1, 1, 1);
+}
+
 function alignBike(student) {
   if (student.state !== "needsParking") return;
   student.state = "parked";
@@ -2989,7 +3158,8 @@ function alignBike(student) {
   student.root.position.set(spot.x, 0, spot.z);
   student.visual.setMotion("idle");
   recordMission("park");
-  award(18, 45, "Xe đã nằm gọn trong ô đỗ.");
+  award(18, 45, "Xe đã nằm gọn trong ô đỗ. Sinh viên đang đi vào phòng học.");
+  parkBikeForClass(student);
 }
 
 function getExitQueueFront() {
@@ -3971,7 +4141,7 @@ function configureControls() {
 async function loadCharacterAssets() {
   const loader = new GLTFLoader();
   const assets = [
-    ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb"],
+    ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb?v=complete"],
     ["office", "guardOffice", "./assets/models/Administration_Office.glb"],
     ["character", "guard", "./assets/models/SecurityGuard_Animated.glb"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
@@ -3993,10 +4163,14 @@ async function loadCharacterAssets() {
   for (const { type, key, gltf } of results) {
     if (!gltf) continue;
     if (type === "world") {
+      const hasClassroomDoor = gltf.scene.getObjectByName("Classroom_Door_Pivot")
+        || gltf.scene.getObjectByName("Classroom_Door_Leaf_Group");
       if (!gltf.scene.getObjectByName("Main_6Story_Rounded_U_Building")
-        || !gltf.scene.getObjectByName("Main_Entrance_Gate")) {
+        || !gltf.scene.getObjectByName("Main_Entrance_Gate")
+        || !hasClassroomDoor
+        || !gltf.scene.getObjectByName("Classroom_Tile_Floor")) {
         assetWarningCount += 1;
-        console.error("Model trường thiếu khối nhà học hoặc cổng chính; sẽ dùng cảnh trường dự phòng.");
+        console.error("Model trường thiếu khối nhà, cổng chính hoặc phòng học; sẽ dùng cảnh trường dự phòng.");
         continue;
       }
       schoolTemplate = gltf.scene;
