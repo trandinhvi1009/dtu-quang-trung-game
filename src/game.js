@@ -629,6 +629,8 @@ let sitting = false;
 let sleeping = false;
 let activeBench = null;
 let toastTimer = 0;
+let parkingCapacityNoticeTimer = 0;
+let parkingCapacityNoticeHideTimer = 0;
 let shiftElapsed = 0;
 let gameMinuteAccumulator = 0;
 let sleepTimer = 0;
@@ -712,6 +714,41 @@ function showToast(message, kind = "") {
   toastTimer = window.setTimeout(() => {
     toast.className = "toast";
   }, 2700);
+}
+
+function showParkingCapacityNotice() {
+  const notice = $("#parking-capacity-notice");
+  if (!notice) return;
+
+  const mainCapacity = getParkingSlotPositions().length;
+  const queueCapacity = getParkingQueuePositions().length;
+  const totalCapacity = mainCapacity + queueCapacity;
+  const mainOccupied = students.filter((student) => student.parkingReserved && Number.isInteger(student.slot)).length;
+  const waitingCount = students.filter((student) => (
+    student.parkingReserved && Number.isInteger(student.parkingQueueIndex)
+  )).length;
+  const occupied = mainOccupied + waitingCount;
+  const isFull = totalCapacity === 0 || occupied >= totalCapacity;
+  const isMainFull = !isFull && mainCapacity > 0 && mainOccupied >= mainCapacity;
+
+  $("#parking-capacity-count").textContent = `${occupied}/${totalCapacity} XE`;
+  $("#parking-capacity-status").textContent = isFull
+    ? "ĐÃ ĐẦY"
+    : isMainFull
+      ? `HÀNG CHÍNH ĐẦY · ${waitingCount} CHỜ`
+      : "CÒN CHỖ";
+  notice.classList.toggle("is-full", isFull);
+  notice.classList.toggle("is-main-full", isMainFull);
+  window.clearTimeout(parkingCapacityNoticeTimer);
+  window.clearTimeout(parkingCapacityNoticeHideTimer);
+  notice.hidden = false;
+  window.requestAnimationFrame(() => notice.classList.add("is-visible"));
+  parkingCapacityNoticeTimer = window.setTimeout(() => {
+    notice.classList.remove("is-visible");
+    parkingCapacityNoticeHideTimer = window.setTimeout(() => {
+      if (!notice.classList.contains("is-visible")) notice.hidden = true;
+    }, 200);
+  }, 3000);
 }
 
 function moneyText(value) {
@@ -868,6 +905,7 @@ function beginShift() {
   running = true;
   syncBackgroundMusic();
   showGameHud();
+  showParkingCapacityNotice();
   if (!save.fugitiveDailyTarget) {
     save.fugitiveDailyTarget = 1 + Math.floor(Math.random() * 2);
     fugitiveSpawnTimer = 14 + Math.random() * 12;
@@ -3869,6 +3907,7 @@ function reserveParkingSlot(student) {
   student.slot = available.slotIndex;
   student.parkingQueueIndex = available.queueIndex;
   student.parkingReserved = true;
+  showParkingCapacityNotice();
   return true;
 }
 
@@ -3899,6 +3938,7 @@ function startStudentDeparture(automatic = false, skipExitCardCheck = false) {
     return;
   }
   const departing = students.filter((student) => ["inClass", "toClass", "toParking"].includes(student.state));
+  const releasingUnparkedReservations = departing.some((student) => student.state === "toParking");
   const alreadyDeparting = students.filter((student) => ["toBike", "toExit", "waitingExit", "leaving"].includes(student.state));
   if (skipExitCardCheck) {
     alreadyDeparting.forEach((student) => {
@@ -3945,6 +3985,7 @@ function startStudentDeparture(automatic = false, skipExitCardCheck = false) {
       if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
     }
   });
+  if (releasingUnparkedReservations) showParkingCapacityNotice();
   if (departing.some((student) => !student.parkingReserved)) parkingFullNoticeCount = 0;
   advanceExitQueue();
   showToast(skipExitCardCheck
@@ -3963,6 +4004,7 @@ function redirectPendingEntriesAfterClass() {
 }
 
 function finishActor(actor) {
+  const hadParkingReservation = actor.parkingReserved;
   const releasedSlot = actor.slot;
   actor.parkingReserved = false;
   actor.slot = null;
@@ -3981,6 +4023,7 @@ function finishActor(actor) {
   const index = students.indexOf(actor);
   if (index >= 0) students.splice(index, 1);
   if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
+  if (hadParkingReservation) showParkingCapacityNotice();
 }
 
 function showFugitiveCaptureReport(actor) {
@@ -4202,6 +4245,7 @@ function inspectStudent(student, assisted = false) {
   student.parkingReserved = true;
   award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
   sendToParking(student);
+  showParkingCapacityNotice();
   if (Number.isInteger(student.parkingQueueIndex)) {
     showToast(`Hàng chính đã đủ ${PARKING_ROW_CAPACITY} xe · ${student.name} chờ ở trong nhà xe.`);
   }
@@ -4217,6 +4261,7 @@ function rejectStudentForFullParking(student) {
   student.parkingReserved = false;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
   if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
+  if (Number.isInteger(releasedSlot)) showParkingCapacityNotice();
   advanceEntryQueue();
   if (parkingFullNoticeCount < MAX_PARKING_FULL_NOTICES) {
     parkingFullNoticeCount += 1;
@@ -4288,6 +4333,7 @@ function parkBikeForClass(student) {
 }
 
 function collectStudentBike(student) {
+  const hadParkingReservation = student.parkingReserved;
   const releasedSlot = student.slot;
   student.bikeNeedsAlignment = false;
   student.parkingTransfer = null;
@@ -4305,6 +4351,7 @@ function collectStudentBike(student) {
   student.bike.scale.set(1, 1, 1);
   registerExitQueueOrder(student);
   if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
+  if (hadParkingReservation) showParkingCapacityNotice();
 }
 
 function getQueuedParkingStudents() {
