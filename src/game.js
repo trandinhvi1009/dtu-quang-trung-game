@@ -42,18 +42,24 @@ const FRONT_GATE_PIER_WIDTH = 1.6;
 const FRONT_GATE_PIER_BASE_WIDTH_EXTRA = 0.22;
 const FRONT_GATE_PIER_DEPTH = 1.25;
 const FRONT_GATE_PIER_BASE_DEPTH_EXTRA = 0.23;
+const FRONT_GATE_SENSOR_PAD_OFFSET = 1;
+const FRONT_GATE_SENSOR_PAD_SIZE = 0.8;
 const CONCRETE_APRON_WIDTH =
   FRONT_GATE_PIER_X * 2 + FRONT_GATE_PIER_WIDTH + FRONT_GATE_PIER_BASE_WIDTH_EXTRA;
 const CONCRETE_APRON_DEPTH = 16;
 const CONCRETE_APRON_SURFACE_Y = -0.033;
-const CONCRETE_APRON_GATE_EDGE_Z = WORLD.entryGateZ + (FRONT_GATE_PIER_DEPTH + FRONT_GATE_PIER_BASE_DEPTH_EXTRA) / 2;
+const CONCRETE_APRON_GATE_EDGE_Z =
+  WORLD.entryGateZ - FRONT_GATE_SENSOR_PAD_OFFSET + FRONT_GATE_SENSOR_PAD_SIZE / 2;
 const CONCRETE_APRON_CENTER_Z = CONCRETE_APRON_GATE_EDGE_Z + CONCRETE_APRON_DEPTH / 2;
 const EXIT_QUEUE_SPACING = 2.2;
-const PARKING_COLUMNS = 7;
-const PARKING_ROWS = 3;
-const PARKING_SLOT_SPACING = 2.65;
-const PARKING_ROW_SPACING = 6.8;
+const PARKING_ROW_CAPACITY = 10;
+const PARKING_COLUMNS = PARKING_ROW_CAPACITY;
+const PARKING_QUEUE_ROWS = 2;
+const PARKING_SLOT_SPACING = 2.2;
+const PARKING_ROW_SPACING = 8;
 const PARKING_COLUMN_CLEARANCE = 0.5;
+const PARKING_AISLE_Z = WORLD.parkingZ - WORLD.parkingDepth / 2 - 1.2;
+const PARKING_MAIN_ROW_Z = WORLD.parkingZ - 6;
 const MAX_ACTIVE_STUDENTS = 18;
 const MAX_WAITING_STUDENTS = 5;
 const MAX_PARKING_FULL_NOTICES = 3;
@@ -615,6 +621,7 @@ let thirdPersonView = false;
 let assetsReady = false;
 let currentPanel = "";
 let captureReportOpen = false;
+let nextParkingQueueOrder = 0;
 let profileEditExpanded = false;
 let mapExpanded = false;
 let pendingKeyBinding = "";
@@ -633,7 +640,6 @@ let yaw = 0;
 let pitch = 0;
 let jumpVelocity = 0;
 let nextStudentId = 1;
-let nextBikeSlot = 0;
 let nextExitQueueOrder = 0;
 let parkingFullNoticeCount = 0;
 let assetWarningCount = 0;
@@ -2370,7 +2376,15 @@ function buildFrontGate() {
   scene.add(gateLed);
 
   for (const laneX of [WORLD.entryLaneX, WORLD.exitLaneX]) {
-    makeBox(scene, 0.8, 0.025, 0.8, makeMaterial(0x313d37), [laneX, 0.02, WORLD.entryGateZ - 1.0], false);
+    makeBox(
+      scene,
+      FRONT_GATE_SENSOR_PAD_SIZE,
+      0.025,
+      FRONT_GATE_SENSOR_PAD_SIZE,
+      makeMaterial(0x313d37),
+      [laneX, 0.02, WORLD.entryGateZ - FRONT_GATE_SENSOR_PAD_OFFSET],
+      false,
+    );
   }
 }
 
@@ -2979,6 +2993,7 @@ function buildSchoolBuilding() {
 function buildParkingShelter() {
   const concrete = makeMaterial(0x9fa397, 0.92);
   const line = makeMaterial(0xd9c374, 0.72);
+  const queueLine = makeMaterial(0x9aa18e, 0.82);
   const parkingTexture = makePlaneTexture("#777a76", "#a1a29c", 27);
   parkingTexture.repeat.set(3, 3);
   const lot = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.parkingWidth, WORLD.parkingDepth), new THREE.MeshStandardMaterial({
@@ -2995,10 +3010,17 @@ function buildParkingShelter() {
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX - WORLD.parkingWidth / 2 - 0.17, 0.1, WORLD.parkingZ], false);
   makeBox(scene, 0.35, 0.19, curbDepth, concrete, [WORLD.parkingX + WORLD.parkingWidth / 2 + 0.17, 0.1, WORLD.parkingZ], false);
 
-  for (const { x, z } of getParkingSlotPositions()) {
-    makeBox(scene, 2.4, 0.004, 0.08, line, [x, 0.018, z - 1.5], false);
-    makeBox(scene, 0.08, 0.004, 3, line, [x - 1.2, 0.018, z], false);
-    makeBox(scene, 0.08, 0.004, 3, line, [x + 1.2, 0.018, z], false);
+  drawParkingSlotMarkings(getParkingSlotPositions(), line);
+  drawParkingSlotMarkings(getParkingQueuePositions(), queueLine);
+}
+
+function drawParkingSlotMarkings(positions, material) {
+  const sideOffset = PARKING_SLOT_SPACING / 2 - 0.04;
+  const frontWidth = PARKING_SLOT_SPACING - 0.08;
+  for (const { x, z } of positions) {
+    makeBox(scene, frontWidth, 0.004, 0.08, material, [x, 0.018, z - 1.5], false);
+    makeBox(scene, 0.08, 0.004, 3, material, [x - sideOffset, 0.018, z], false);
+    makeBox(scene, 0.08, 0.004, 3, material, [x + sideOffset, 0.018, z], false);
   }
 }
 
@@ -3582,6 +3604,8 @@ function createActor({
     route: [],
     routeIndex: 0,
     slot: null,
+    parkingQueueIndex: null,
+    parkingQueueOrder: null,
     parkingReserved: false,
     waitTime: 0,
     bikeNeedsAlignment: false,
@@ -3693,7 +3717,6 @@ function spawnStudent() {
     status: "arriving",
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
-  student.slot = nextBikeSlot++ % parkingSlots.length;
   const queueOffset = waitingCount * ENTRY_QUEUE_SPACING;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
   students.push(student);
@@ -3705,47 +3728,89 @@ function nextStudentSpawnDelay() {
 
 function getParkingSlotPositions() {
   const firstColumnX = WORLD.parkingX - ((PARKING_COLUMNS - 1) * PARKING_SLOT_SPACING) / 2;
-  const firstRowZ = WORLD.parkingZ - ((PARKING_ROWS - 1) * PARKING_ROW_SPACING) / 2;
-  const slots = [];
-  for (let row = 0; row < PARKING_ROWS; row += 1) {
+  return getParkingPositionsAtRows([PARKING_MAIN_ROW_Z], firstColumnX);
+}
+
+function getParkingQueuePositions() {
+  const firstColumnX = WORLD.parkingX - ((PARKING_COLUMNS - 1) * PARKING_SLOT_SPACING) / 2;
+  const queueRows = Array.from(
+    { length: PARKING_QUEUE_ROWS },
+    (_, row) => PARKING_MAIN_ROW_Z + (row + 1) * PARKING_ROW_SPACING,
+  );
+  return getParkingPositionsAtRows(queueRows, firstColumnX);
+}
+
+function getParkingPositionsAtRows(rowPositions, firstColumnX) {
+  const positions = [];
+  for (const z of rowPositions) {
     for (let column = 0; column < PARKING_COLUMNS; column += 1) {
       const x = firstColumnX + column * PARKING_SLOT_SPACING;
-      const z = firstRowZ + row * PARKING_ROW_SPACING;
-      const minX = x - 1.2;
-      const maxX = x + 1.2;
-      const minZ = z - 1.5;
-      const maxZ = z + 1.5;
+      const halfSlotWidth = Math.min(1, PARKING_SLOT_SPACING / 2 - 0.05);
+      const minX = x - halfSlotWidth;
+      const maxX = x + halfSlotWidth;
+      const minZ = z - 1.25;
+      const maxZ = z + 1.25;
       const overlapsColumn = parkingColumnBounds.some((bounds) => (
         minX < bounds.maxX + PARKING_COLUMN_CLEARANCE
         && maxX > bounds.minX - PARKING_COLUMN_CLEARANCE
         && minZ < bounds.maxZ + PARKING_COLUMN_CLEARANCE
         && maxZ > bounds.minZ - PARKING_COLUMN_CLEARANCE
       ));
-      if (!overlapsColumn) slots.push({ x, z });
+      if (!overlapsColumn) positions.push({ x, z });
     }
   }
-  return slots;
+  return positions;
 }
 
 function getParkingSlotPosition(slot) {
   const slots = getParkingSlotPositions();
-  if (!slots.length) throw new Error("Không còn ô đỗ xe an toàn quanh các cột nhà xe.");
-  return slots[slot % slots.length];
+  if (!Number.isInteger(slot) || !slots[slot]) throw new Error("Ô đỗ xe chính không còn hợp lệ.");
+  return slots[slot];
+}
+
+function getParkingQueuePosition(queueIndex) {
+  const positions = getParkingQueuePositions();
+  if (!Number.isInteger(queueIndex) || !positions[queueIndex]) {
+    throw new Error("Vị trí chờ xe không còn hợp lệ trong nhà xe.");
+  }
+  return positions[queueIndex];
+}
+
+function getReservedParkingPosition(student) {
+  if (Number.isInteger(student.slot)) return getParkingSlotPosition(student.slot);
+  if (Number.isInteger(student.parkingQueueIndex)) return getParkingQueuePosition(student.parkingQueueIndex);
+  throw new Error("Sinh viên chưa có vị trí gửi xe được giữ chỗ.");
 }
 
 function findAvailableParkingSlot(student) {
   const slots = getParkingSlotPositions();
-  if (!slots.length) return null;
-  const reserved = new Set(students
-    .filter((other) => other !== student && other.parkingReserved && Number.isInteger(other.slot))
-    .map((other) => other.slot));
+  const queuePositions = getParkingQueuePositions();
+  const reservedStudents = students.filter((other) => other !== student && other.parkingReserved);
+  const reservedSlots = new Set(reservedStudents
+    .map((other) => other.slot)
+    .filter(Number.isInteger));
+  const reservedQueue = new Set(reservedStudents
+    .map((other) => other.parkingQueueIndex)
+    .filter(Number.isInteger));
+  students
+    .map((other) => other.parkingTransfer?.sourceQueueIndex)
+    .filter(Number.isInteger)
+    .forEach((index) => reservedQueue.add(index));
   if (student.parkingReserved && Number.isInteger(student.slot)) {
-    return { index: student.slot, position: slots[student.slot] };
+    return { slotIndex: student.slot, queueIndex: null, position: slots[student.slot] };
   }
-  const start = Number.isInteger(student.slot) ? student.slot % slots.length : 0;
-  for (let offset = 0; offset < slots.length; offset += 1) {
-    const index = (start + offset) % slots.length;
-    if (!reserved.has(index)) return { index, position: slots[index] };
+  if (student.parkingReserved && Number.isInteger(student.parkingQueueIndex)) {
+    return {
+      slotIndex: null,
+      queueIndex: student.parkingQueueIndex,
+      position: queuePositions[student.parkingQueueIndex],
+    };
+  }
+  for (let index = 0; index < slots.length; index += 1) {
+    if (!reservedSlots.has(index)) return { slotIndex: index, queueIndex: null, position: slots[index] };
+  }
+  for (let index = 0; index < queuePositions.length; index += 1) {
+    if (!reservedQueue.has(index)) return { slotIndex: null, queueIndex: index, position: queuePositions[index] };
   }
   return null;
 }
@@ -3753,7 +3818,8 @@ function findAvailableParkingSlot(student) {
 function reserveParkingSlot(student) {
   const available = findAvailableParkingSlot(student);
   if (!available) return false;
-  student.slot = available.index;
+  student.slot = available.slotIndex;
+  student.parkingQueueIndex = available.queueIndex;
   student.parkingReserved = true;
   return true;
 }
@@ -3766,15 +3832,15 @@ function nextParkingPosition(student) {
   if (!student.parkingReserved && !reserveParkingSlot(student)) {
     throw new Error("Sinh viên không có ô gửi xe đã được giữ chỗ.");
   }
-  return getParkingSlotPosition(student.slot);
+  return getReservedParkingPosition(student);
 }
 
 function sendToParking(student) {
   const parking = nextParkingPosition(student);
   setRoute(student, [
     { x: WORLD.entryLaneX, z: -9 },
-    { x: WORLD.parkingX, z: WORLD.parkingZ - 12 },
-    { x: WORLD.parkingX, z: WORLD.parkingZ - 2 },
+    { x: WORLD.parkingX, z: PARKING_AISLE_Z },
+    { x: parking.x, z: PARKING_AISLE_Z },
     parking,
   ], "toParking");
 }
@@ -3812,18 +3878,23 @@ function startStudentDeparture(automatic = false, skipExitCardCheck = false) {
         ...(classroom.navigationPoints
           ? [...classroom.navigationPoints].reverse()
           : [classroom.interior, { ...classroom.doorway, arrivalRadius: 0.55 }, classroom.approach, ...STUDENT_WALKWAY_POINTS]),
-        { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+        { x: WORLD.parkingX, z: PARKING_AISLE_Z },
+        { x: parking.x, z: PARKING_AISLE_Z },
         { x: parking.x, z: parking.z },
       ], "toBike");
     } else {
+      const releasedSlot = student.slot;
       student.parkingReserved = false;
       student.slot = null;
+      student.parkingQueueIndex = null;
+      student.parkingQueueOrder = null;
       registerExitQueueOrder(student);
       setRoute(student, [
-        { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+        { x: WORLD.parkingX, z: PARKING_AISLE_Z },
         { x: WORLD.exitLaneX, z: -5 },
         { x: WORLD.exitLaneX, z: WORLD.exitStopZ },
       ], "toExit");
+      if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
     }
   });
   if (departing.some((student) => !student.parkingReserved)) parkingFullNoticeCount = 0;
@@ -3844,6 +3915,12 @@ function redirectPendingEntriesAfterClass() {
 }
 
 function finishActor(actor) {
+  const releasedSlot = actor.slot;
+  actor.parkingReserved = false;
+  actor.slot = null;
+  actor.parkingQueueIndex = null;
+  actor.parkingQueueOrder = null;
+  actor.parkingTransfer = null;
   if (actor.fugitiveMarker) {
     actor.fugitiveMarker.removeFromParent();
     disposeObjectResources(actor.fugitiveMarker);
@@ -3855,6 +3932,7 @@ function finishActor(actor) {
   if (!characterTemplates[actor.modelKey]) disposeObjectResources(actor.visual.model);
   const index = students.indexOf(actor);
   if (index >= 0) students.splice(index, 1);
+  if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
 }
 
 function showFugitiveCaptureReport(actor) {
@@ -4070,18 +4148,27 @@ function inspectStudent(student, assisted = false) {
   const xp = assisted ? 8 : 30;
   const reward = assisted ? 18 : 55;
   recordMission("check");
-  student.slot = parkingSlot.index;
+  student.slot = parkingSlot.slotIndex;
+  student.parkingQueueIndex = parkingSlot.queueIndex;
+  student.parkingQueueOrder = Number.isInteger(parkingSlot.queueIndex) ? nextParkingQueueOrder++ : null;
   student.parkingReserved = true;
   award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
   sendToParking(student);
+  if (Number.isInteger(student.parkingQueueIndex)) {
+    showToast(`Hàng chính đã đủ ${PARKING_ROW_CAPACITY} xe · ${student.name} chờ ở trong nhà xe.`);
+  }
   advanceEntryQueue();
 }
 
 function rejectStudentForFullParking(student) {
   if (student.state !== "waitingEntry") return;
+  const releasedSlot = student.slot;
   student.slot = null;
+  student.parkingQueueIndex = null;
+  student.parkingQueueOrder = null;
   student.parkingReserved = false;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
+  if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
   advanceEntryQueue();
   if (parkingFullNoticeCount < MAX_PARKING_FULL_NOTICES) {
     parkingFullNoticeCount += 1;
@@ -4117,20 +4204,21 @@ function advanceEntryQueue() {
 }
 
 function parkBikeForClass(student) {
-  const position = new THREE.Vector3();
-  const rotation = new THREE.Quaternion();
+  const parking = getReservedParkingPosition(student);
+  const needsAlignment = Number.isInteger(student.slot);
   const scale = new THREE.Vector3();
-  student.root.updateMatrixWorld(true);
-  student.bike.getWorldPosition(position);
-  student.bike.getWorldQuaternion(rotation);
   student.bike.getWorldScale(scale);
   student.bike.removeFromParent();
+  student.root.position.x = parking.x;
+  student.root.position.z = parking.z;
+  student.root.rotation.set(0, 0, 0);
+  student.root.updateMatrixWorld(true);
   scene.add(student.bike);
-  student.bike.position.copy(position);
-  student.bike.quaternion.copy(rotation);
+  student.bike.position.set(parking.x + (needsAlignment ? 0.38 : 0), student.root.position.y, parking.z);
+  student.bike.rotation.set(0, Math.PI, 0);
   student.bike.scale.copy(scale);
   student.bikeParkingPosition = student.root.position.clone();
-  student.bikeNeedsAlignment = true;
+  student.bikeNeedsAlignment = needsAlignment;
 
   const classroom = classroomRoutes[Math.floor(Math.random() * classroomRoutes.length)];
   student.classroomRoute = classroom;
@@ -4138,7 +4226,8 @@ function parkBikeForClass(student) {
   classroom.nextSeatIndex += 1;
   student.visual.root.visible = true;
   setRoute(student, [
-    { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
+    { x: student.bikeParkingPosition.x, z: PARKING_AISLE_Z },
+    { x: WORLD.parkingX, z: PARKING_AISLE_Z },
     ...(classroom.navigationPoints || [
       ...STUDENT_WALKWAY_POINTS,
       classroom.approach,
@@ -4147,12 +4236,17 @@ function parkBikeForClass(student) {
     ]),
     classroom.seats[student.classSeatIndex],
   ], "toClass");
+  if (Number.isInteger(student.parkingQueueIndex)) promoteWaitingParkingBike();
 }
 
 function collectStudentBike(student) {
+  const releasedSlot = student.slot;
   student.bikeNeedsAlignment = false;
+  student.parkingTransfer = null;
   student.parkingReserved = false;
   student.slot = null;
+  student.parkingQueueIndex = null;
+  student.parkingQueueOrder = null;
   parkingFullNoticeCount = 0;
   student.root.position.copy(student.bikeParkingPosition);
   student.root.rotation.set(0, 0, 0);
@@ -4162,6 +4256,78 @@ function collectStudentBike(student) {
   student.bike.rotation.set(0, 0, 0);
   student.bike.scale.set(1, 1, 1);
   registerExitQueueOrder(student);
+  if (Number.isInteger(releasedSlot)) promoteWaitingParkingBike(releasedSlot);
+}
+
+function getQueuedParkingStudents() {
+  return students
+    .filter((student) => student.parkingReserved
+      && !Number.isInteger(student.slot)
+      && Number.isInteger(student.parkingQueueIndex))
+    .sort((a, b) => a.parkingQueueOrder - b.parkingQueueOrder);
+}
+
+function moveParkedBikeToPosition(student, position, needsAlignment, sourceQueueIndex) {
+  if (student.bike.parent !== scene) return;
+  const parkingY = student.bikeParkingPosition?.y ?? student.bike.position.y;
+  const targetPosition = new THREE.Vector3(
+    position.x + (needsAlignment ? 0.38 : 0),
+    parkingY,
+    position.z,
+  );
+  const targetQuaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, 0));
+  student.bikeParkingPosition = new THREE.Vector3(position.x, parkingY, position.z);
+  student.parkingTransfer = {
+    startPosition: student.bike.position.clone(),
+    targetPosition,
+    startQuaternion: student.bike.quaternion.clone(),
+    targetQuaternion,
+    elapsed: 0,
+    duration: 1.15,
+    needsAlignment,
+    sourceQueueIndex,
+  };
+  student.bikeNeedsAlignment = false;
+}
+
+function updateParkingBikeTransfers(delta) {
+  for (const student of students) {
+    const transfer = student.parkingTransfer;
+    if (!transfer || student.bike.parent !== scene) continue;
+    transfer.elapsed = Math.min(transfer.elapsed + delta, transfer.duration);
+    const progress = transfer.elapsed / transfer.duration;
+    const eased = progress * progress * (3 - 2 * progress);
+    student.bike.position.lerpVectors(transfer.startPosition, transfer.targetPosition, eased);
+    student.bike.quaternion.slerpQuaternions(transfer.startQuaternion, transfer.targetQuaternion, eased);
+    if (progress === 1) {
+      student.bike.position.copy(transfer.targetPosition);
+      student.bike.quaternion.copy(transfer.targetQuaternion);
+      student.bikeNeedsAlignment = transfer.needsAlignment;
+      student.parkingTransfer = null;
+    }
+  }
+}
+
+function promoteWaitingParkingBike(preferredSlot = null) {
+  const slots = getParkingSlotPositions();
+  const reservedSlots = new Set(students
+    .filter((student) => student.parkingReserved && Number.isInteger(student.slot))
+    .map((student) => student.slot));
+  const slotIndex = Number.isInteger(preferredSlot) && !reservedSlots.has(preferredSlot)
+    ? preferredSlot
+    : slots.findIndex((_, index) => !reservedSlots.has(index));
+  if (slotIndex < 0 || !slots[slotIndex]) return;
+
+  const next = getQueuedParkingStudents()[0];
+  if (!next || next.bike.parent !== scene || !["inClass", "toClass"].includes(next.state)) return;
+  if (!getParkingQueuePositions()[next.parkingQueueIndex]) return;
+
+  const sourceQueueIndex = next.parkingQueueIndex;
+  next.slot = slotIndex;
+  next.parkingQueueIndex = null;
+  next.parkingQueueOrder = null;
+  moveParkedBikeToPosition(next, slots[slotIndex], true, sourceQueueIndex);
+  showToast(`${next.name} dắt xe từ hàng chờ vào ô trống trong hàng chính.`);
 }
 
 function alignParkedBike(student) {
@@ -5185,6 +5351,7 @@ function animate() {
       updatePlayer(delta);
       updateOfficeDoor(delta);
       updateActors(delta);
+      updateParkingBikeTransfers(delta);
       updateFugitiveSystem(delta);
       updateEmployees(delta);
       if (isStudentEntryWindow(save.gameMinutes)) {
