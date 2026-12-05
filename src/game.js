@@ -3460,16 +3460,18 @@ function createArticulatedGuard() {
   return { group, torso, arms, legs };
 }
 
-function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset = 0, showUniformOverlay = true) {
+function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset = 0, showUniformOverlay = true, showHat = true) {
   const gear = new THREE.Group();
   gear.userData.attachedParts = [];
   if (isGuard) {
-    const hatItem = shopItems.find((item) => item.id === equipped.hat);
-    const hatColor = new THREE.Color(hatItem?.color || "#243a38");
-    const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55, metalness: 0.12 });
-    makeBox(gear, 0.34, 0.055, 0.27, hatMat, [0, 1.9 + hatYOffset, 0], false);
-    makeBox(gear, 0.36, 0.035, 0.14, hatMat, [0, 1.86 + hatYOffset, -0.15], false);
-    makeBox(gear, 0.07, 0.045, 0.018, makeMaterial(0xe0bb70, 0.45, 0.42), [0, 1.9 + hatYOffset, -0.145], false);
+    if (showHat) {
+      const hatItem = shopItems.find((item) => item.id === equipped.hat);
+      const hatColor = new THREE.Color(hatItem?.color || "#243a38");
+      const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55, metalness: 0.12 });
+      makeBox(gear, 0.34, 0.055, 0.27, hatMat, [0, 1.9 + hatYOffset, 0], false);
+      makeBox(gear, 0.36, 0.035, 0.14, hatMat, [0, 1.86 + hatYOffset, -0.15], false);
+      makeBox(gear, 0.07, 0.045, 0.018, makeMaterial(0xe0bb70, 0.45, 0.42), [0, 1.9 + hatYOffset, -0.145], false);
+    }
 
     if (showUniformOverlay) {
       const jacketItem = shopItems.find((item) => item.id === equipped.jacket);
@@ -3494,7 +3496,12 @@ function createGear(group, equipped, isGuard = true, hatYOffset = 0, bodyYOffset
   const shoeColor = shoeItem?.color || "#24211e";
   if (isGuard) {
     for (const side of ["Left", "Right"]) {
-      const foot = group.getObjectByName(`${side}Foot`) || group.getObjectByName(`${side.toLowerCase()}Foot`);
+      const foot = [
+        `${side}Foot`,
+        `${side.toLowerCase()}Foot`,
+        `${side}Shoe`,
+        `${side.toLowerCase()}Shoe`,
+      ].map((name) => group.getObjectByName(name)).find(Boolean);
       if (!foot) continue;
       const shoe = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.058, 0.11, 3, 8),
@@ -3573,7 +3580,8 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
   const gearHatYOffset = gearOffsets.hatYOffset ?? (isGuard && template ? -0.15 : 0);
   const gearBodyYOffset = gearOffsets.bodyYOffset ?? 0;
   const gearShowUniformOverlay = gearOffsets.showUniformOverlay ?? true;
-  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard, gearHatYOffset, gearBodyYOffset, gearShowUniformOverlay);
+  const gearShowHat = gearOffsets.showHat ?? !(isGuard && template?.scene.getObjectByName("SecurityGuardCap"));
+  const gear = createGear(root, isGuard ? save.equipped : {}, isGuard, gearHatYOffset, gearBodyYOffset, gearShowUniformOverlay, gearShowHat);
   if (isGuard) gear.rotation.y = Math.PI;
   if (articulatedGuard) root.scale.set(1.12, 1.05, 1.12);
   let motion = "idle";
@@ -3588,6 +3596,7 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
     gearHatYOffset,
     gearBodyYOffset,
     gearShowUniformOverlay,
+    gearShowHat,
     activeAction: actions.idle || null,
     setMotion(nextMotion) {
       if (mixer) {
@@ -3653,7 +3662,7 @@ function applyPlayerGear() {
       positionY: -0.14,
       rotationY: 0,
     };
-    seatedGear = createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset, options.showUniformOverlay);
+    seatedGear = createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset, options.showUniformOverlay, options.showHat);
     seatedGear.position.y = options.positionY;
     seatedGear.rotation.y = options.rotationY;
     seatedVisual.userData.seatedGear = seatedGear;
@@ -4929,7 +4938,13 @@ function createPlayer() {
 
 function createSeatedGuardVisual() {
   if (characterTemplates.guard) {
-    const visual = createCharacterVisual("guard", true, { hatYOffset: -0.43, bodyYOffset: -0.08, showUniformOverlay: false });
+    const modelHasCap = Boolean(characterTemplates.guard.scene.getObjectByName("SecurityGuardCap"));
+    const visual = createCharacterVisual("guard", true, {
+      hatYOffset: -0.43,
+      bodyYOffset: -0.08,
+      showUniformOverlay: false,
+      showHat: !modelHasCap,
+    });
     const sitAction = visual.actions.sit;
     if (sitAction) {
       visual.activeAction?.stop();
@@ -4951,6 +4966,7 @@ function createSeatedGuardVisual() {
         hatYOffset: visual.gearHatYOffset,
         bodyYOffset: visual.gearBodyYOffset,
         showUniformOverlay: visual.gearShowUniformOverlay,
+        showHat: visual.gearShowHat,
         positionY: 0,
         rotationY: Math.PI,
       };
@@ -4986,6 +5002,7 @@ function createSeatedGuardVisual() {
         hatYOffset: visual.gearHatYOffset,
         bodyYOffset: visual.gearBodyYOffset,
         showUniformOverlay: visual.gearShowUniformOverlay,
+        showHat: visual.gearShowHat,
         positionY: 0,
         rotationY: Math.PI,
       };
@@ -5006,7 +5023,7 @@ function configureSeatedGear() {
     rotationY: 0,
   };
   seatedGear = seatedVisual.userData.seatedGear
-    || createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset, options.showUniformOverlay);
+    || createGear(seatedVisual, save.equipped, true, options.hatYOffset, options.bodyYOffset, options.showUniformOverlay, options.showHat);
   seatedGear.position.y = options.positionY;
   seatedGear.rotation.y = options.rotationY;
   seatedVisual.userData.seatedGear = seatedGear;
@@ -5594,7 +5611,7 @@ async function loadCharacterAssets() {
   const assets = [
     ["world", "school", "./assets/models/Truong_Hoc_Chu_U_Bo_Tron_6_Tang.glb?v=complete"],
     ["office", "guardOffice", "./assets/models/Administration_Office.glb"],
-    ["character", "guard", "./assets/models/SecurityGuard_Animated.glb"],
+    ["character", "guard", "./assets/models/DuyTan_SecurityGuard.glb?v=20261205"],
     ["character", "casualMale", "./assets/models/anime_character_male.glb"],
     ["character", "casualFemale", "./assets/models/anime_schoolgirl_rigged.glb"],
     ["bike", "vario", "./assets/models/vario.glb"],
