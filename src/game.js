@@ -46,7 +46,7 @@ const PARKING_COLUMN_CLEARANCE = 0.5;
 const MAX_ACTIVE_STUDENTS = 18;
 const MAX_WAITING_STUDENTS = 5;
 const ENTRY_QUEUE_SPACING = 2.3;
-const STUDENT_SPAWN_INTERVAL = 3;
+const STUDENT_SPAWN_INTERVAL = 2;
 const STUDENT_WALKWAY_POINTS = [{ x: 0, z: 23 }];
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
@@ -140,7 +140,7 @@ const shopItems = [
 ];
 
 const missions = [
-  { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên ở làn vào, từ chối thẻ không hợp lệ.", target: 3, rewardXP: 70, rewardMoney: 180 },
+  { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên hợp lệ ở làn vào và cho phép vào trường.", target: 3, rewardXP: 70, rewardMoney: 180 },
   { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đến gần xe đã gửi và căn xe ngay ngắn vào vạch đỗ.", target: 2, rewardXP: 65, rewardMoney: 160 },
   { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng trước 21:00; sau đó sinh viên tự ra về.", target: 2, rewardXP: 90, rewardMoney: 220 },
   { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
@@ -1009,7 +1009,7 @@ function renderPanel(kind) {
   else if (kind === "profile") content.innerHTML = renderProfileSettings();
   else if (kind === "settings") renderSettings();
   else content.innerHTML = `${missionResetCountdownMarkup()}${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
-    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 3 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
+    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 2 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
 }
 
 function renderAchievements() {
@@ -3399,7 +3399,6 @@ function createActor({
   position,
   bikeColor,
   status = "",
-  valid = true,
 }) {
   const root = new THREE.Group();
   const bike = createBike(bikeColor);
@@ -3418,7 +3417,6 @@ function createActor({
     bike,
     visual,
     status,
-    valid,
     createdAt: shiftElapsed,
     state: status,
     route: [],
@@ -3533,7 +3531,6 @@ function spawnStudent() {
     position: { x: WORLD.entryLaneX, z: WORLD.entryGateZ - 11 - Math.random() * 2 },
     bikeColor: bikeColors[Math.floor(Math.random() * bikeColors.length)],
     status: "arriving",
-    valid: Math.random() > 0.16,
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
   student.slot = nextBikeSlot++ % parkingSlots.length;
@@ -3799,20 +3796,13 @@ function inspectStudent(student, assisted = false) {
     return;
   }
   playCardScanSound();
-  const valid = student.valid;
-  const xp = assisted ? 8 : valid ? 30 : 12;
-  const reward = assisted ? 18 : valid ? 55 : 20;
+  const xp = assisted ? 8 : 30;
+  const reward = assisted ? 18 : 55;
   recordMission("check");
-  if (valid) {
-    student.slot = parkingSlot.index;
-    student.parkingReserved = true;
-    award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
-    sendToParking(student);
-  } else {
-    award(xp, reward, assisted ? "Đồng đội phát hiện thẻ không hợp lệ." : "Đã từ chối thẻ không hợp lệ.");
-    student.state = "rejected";
-    setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
-  }
+  student.slot = parkingSlot.index;
+  student.parkingReserved = true;
+  award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
+  sendToParking(student);
   advanceEntryQueue();
 }
 
