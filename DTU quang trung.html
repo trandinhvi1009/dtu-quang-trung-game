@@ -96,7 +96,7 @@
               <p id="briefing-objectives-title" class="shift-briefing-label">MỤC TIÊU TRONG CA</p>
               <ol class="shift-objectives">
                 <li><b>01</b><span><strong>Soát thẻ vào cổng</strong><small>Đi đến gần sinh viên đang chờ ở làn vào, nhấn tương tác để xác minh thẻ.</small></span></li>
-                <li><b>02</b><span><strong>Sắp xếp xe đúng ô</strong><small>Để sinh viên đưa xe vào nhà xe; khi xe chờ, đến gần và tương tác để căn xe vào vạch.</small></span></li>
+                <li><b>02</b><span><strong>Xếp xe đúng ô</strong><small>Sinh viên dắt xe tới ô gửi rồi tự vào lớp. Đến gần xe, nhấn E hoặc nút XẾP XE để căn xe ngay ngắn và hoàn thành nhiệm vụ.</small></span></li>
                 <li><b>03</b><span><strong>Điều phối tan học</strong><small>Chọn “Bắt đầu tan học” trong thẻ nhiệm vụ. Sinh viên sẽ tự lấy xe; kiểm tra thẻ khi các bạn đến làn ra.</small></span></li>
                 <li><b>04</b><span><strong>Nhận thưởng và nâng cấp</strong><small>Hoàn thành mục tiêu để nhận XP, tiền; dùng tiền mua trang phục hoặc thuê đồng đội bảo vệ.</small></span></li>
                 <li><b>05</b><span><strong>Nghỉ qua đêm</strong><small>Sau 18:30, đến giường trong phòng trực và nhấn tương tác để ngủ đến 06:00 hôm sau.</small></span></li>
@@ -172,6 +172,7 @@
         <div id="target-avatar" class="target-avatar">SV</div>
         <div class="target-copy"><small id="target-type">SINH VIÊN · LÀN VÀO</small><strong id="target-name">Nguyễn Minh Anh</strong><span id="target-id">Mã thẻ: DTU-240183</span></div>
         <span class="target-distance" id="target-distance">2.4m</span>
+        <button id="target-action" class="target-action" type="button" hidden>XẾP XE</button>
       </div>
 
       <aside id="mission-peek" class="mission-peek hud-card" aria-label="Giờ hiện tại và nhiệm vụ">
@@ -193,7 +194,7 @@
           <button data-move="back" aria-label="Lùi">▼</button>
           <button data-move="right" aria-label="Phải">▶</button>
         </div>
-        <button id="touch-interact" class="touch-interact">TƯƠNG TÁC<br><kbd data-key-hint="interact">E</kbd></button>
+        <button id="touch-interact" class="touch-interact"><span id="touch-interact-label">TƯƠNG TÁC</span><br><kbd data-key-hint="interact">E</kbd></button>
       </div>
 
       <div id="panel-backdrop" class="panel-backdrop"></div>

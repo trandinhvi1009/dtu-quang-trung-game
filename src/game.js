@@ -31,17 +31,23 @@ const WORLD = {
   entryLaneX: -4,
   exitLaneX: 4,
   entryStopZ: -23,
-  exitStopZ: -12,
+  exitStopZ: -18.5,
   parkingX: 0,
   parkingZ: 42.2,
   parkingWidth: 26,
   parkingDepth: 24,
 };
+const EXIT_QUEUE_SPACING = 2.2;
 const PARKING_COLUMNS = 7;
 const PARKING_ROWS = 3;
 const PARKING_SLOT_SPACING = 2.65;
 const PARKING_ROW_SPACING = 6.8;
 const PARKING_COLUMN_CLEARANCE = 0.5;
+const MAX_ACTIVE_STUDENTS = 18;
+const MAX_WAITING_STUDENTS = 5;
+const STUDENT_SPAWN_INTERVAL_MIN = 5;
+const STUDENT_SPAWN_INTERVAL_MAX = 7.5;
+const STUDENT_WALKWAY_POINTS = [{ x: 0, z: 23 }];
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
 const GUARD_OFFICE_WIDTH = 4.8;
@@ -54,7 +60,17 @@ const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
 const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
 const MAX_JUMPABLE_OBSTACLE_SPAN = 5.5;
-const SCHOOL_DOOR_CLEARANCE = 0.62;
+const MAX_STEP_UP_HEIGHT = 0.32;
+const WALKABLE_SCHOOL_SURFACE_PREFIXES = [
+  "Classroom_Floor_Slab",
+  "Corridor_Floor_Slab",
+  "Classroom_Tile_Floor",
+  "Stair_Step",
+  "Stair_Mid_Landing",
+  "Stairwell_Top_Landing",
+  "Entrance_Step",
+  "Accessibility_Ramp",
+];
 const GAME_MINUTES_PER_DAY = 24 * 60;
 const GAME_MINUTES_PER_REAL_SECOND = 2;
 const MORNING_MINUTE = 6 * 60;
@@ -124,7 +140,7 @@ const shopItems = [
 
 const missions = [
   { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên ở làn vào, từ chối thẻ không hợp lệ.", target: 3, rewardXP: 70, rewardMoney: 180 },
-  { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đưa xe máy vào vạch đỗ trong khu nhà xe.", target: 2, rewardXP: 65, rewardMoney: 160 },
+  { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đến gần xe đã gửi và căn xe ngay ngắn vào vạch đỗ.", target: 2, rewardXP: 65, rewardMoney: 160 },
   { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng khi sinh viên dắt xe về.", target: 2, rewardXP: 90, rewardMoney: 220 },
   { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
 ];
@@ -528,7 +544,6 @@ let schoolTemplate;
 let officeTemplate;
 let benchTemplate;
 let classroomRoutes = [];
-let classroomDoorways = [];
 let seatedVisual;
 let seatedGear;
 let pointerLocked = false;
@@ -572,6 +587,25 @@ const benches = [];
 const sleepBeds = [];
 const blockingObjects = [];
 const playerColliders = [];
+const schoolMeshColliders = [];
+const schoolWalkableSurfaces = [];
+const schoolCollisionRaycaster = new THREE.Raycaster();
+const schoolCollisionMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const schoolCollisionOrigin = new THREE.Vector3();
+const schoolMovementDirection = new THREE.Vector3();
+const schoolMovementSide = new THREE.Vector3();
+const schoolMovementOffsetFactors = [-0.85, -0.4, 0, 0.4, 0.85];
+const schoolCollisionIntersections = [];
+const schoolSupportRaycaster = new THREE.Raycaster();
+const schoolSupportOrigin = new THREE.Vector3();
+const schoolSupportDirection = new THREE.Vector3(0, -1, 0);
+const schoolSupportNormal = new THREE.Vector3();
+const schoolSupportNormalMatrix = new THREE.Matrix3();
+const schoolSupportIntersections = [];
+const schoolCollisionDirections = Array.from({ length: 12 }, (_, index) => {
+  const angle = (index / 12) * Math.PI * 2;
+  return new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+});
 const parkingColumnBounds = [];
 const playerRadius = 0.38;
 
@@ -759,7 +793,7 @@ function beginShift() {
   running = true;
   syncBackgroundMusic();
   showGameHud();
-  spawnTimer = 10.5 + Math.random() * 4.5;
+  spawnTimer = nextStudentSpawnDelay();
   spawnStudent();
   renderer.domElement.focus();
   renderer.domElement.requestPointerLock?.();
@@ -1146,7 +1180,7 @@ function addPlayerCircleCollider(x, z, radius, maxY) {
   });
 }
 
-function addPlayerBoxCollider(bounds, jumpable = false, schoolWall = false) {
+function addPlayerBoxCollider(bounds, jumpable = false) {
   if (bounds.isEmpty()) return;
   playerColliders.push({
     kind: "box",
@@ -1157,7 +1191,6 @@ function addPlayerBoxCollider(bounds, jumpable = false, schoolWall = false) {
     minZ: bounds.min.z,
     maxZ: bounds.max.z,
     jumpable,
-    schoolWall,
   });
 }
 
@@ -1187,11 +1220,168 @@ function overlapsPlayerCollider(x, z, collider) {
   return dx * dx + dz * dz < playerRadius * playerRadius;
 }
 
+function overlapsActorCollider(x, z, collider, radius) {
+  if (collider.kind === "circle") {
+    const combinedRadius = radius + collider.radius;
+    const dx = x - collider.x;
+    const dz = z - collider.z;
+    return dx * dx + dz * dz < combinedRadius * combinedRadius;
+  }
+  const closestX = THREE.MathUtils.clamp(x, collider.minX, collider.maxX);
+  const closestZ = THREE.MathUtils.clamp(z, collider.minZ, collider.maxZ);
+  const dx = x - closestX;
+  const dz = z - closestZ;
+  return dx * dx + dz * dz < radius * radius;
+}
+
+function getActorCollisionRadius(actor) {
+  return actor.bike.parent === actor.root ? 0.52 : 0.32;
+}
+
+function isActorMovementBlocked(actor, fromX, fromZ, toX, toZ, rootY = actor.root.position.y) {
+  const radius = getActorCollisionRadius(actor);
+  const actorHeight = rootY + 1.7;
+  for (const collider of playerColliders) {
+    if (!overlapsActorCollider(toX, toZ, collider, radius)) continue;
+    if (collider.minY !== undefined && actorHeight <= collider.minY) continue;
+    return true;
+  }
+  return isSchoolMovementBlocked(
+    fromX,
+    fromZ,
+    toX,
+    toZ,
+    rootY + 0.08,
+    actorHeight,
+    radius,
+    null,
+    true,
+  );
+}
+
 function overlapsPlayerCircle(x, z, centerX, centerZ, radius) {
   const combinedRadius = playerRadius + radius;
   const dx = x - centerX;
   const dz = z - centerZ;
   return dx * dx + dz * dz < combinedRadius * combinedRadius;
+}
+
+function isSchoolGeometryObstructed(x, z, minY, maxY, radius) {
+  const minX = x - radius;
+  const maxX = x + radius;
+  const minZ = z - radius;
+  const maxZ = z + radius;
+  for (const collider of schoolMeshColliders) {
+    const { bounds, mesh } = collider;
+    if (bounds.maxX < minX || bounds.minX > maxX
+      || bounds.maxZ < minZ || bounds.minZ > maxZ
+      || bounds.maxY < minY || bounds.minY > maxY) continue;
+
+    const sampleMinY = Math.max(minY, bounds.minY);
+    const sampleMaxY = Math.min(maxY, bounds.maxY);
+    const sampleCount = Math.max(2, Math.ceil((sampleMaxY - sampleMinY) / 0.28));
+    for (let heightIndex = 0; heightIndex <= sampleCount; heightIndex += 1) {
+      const y = sampleMinY + ((sampleMaxY - sampleMinY) * heightIndex) / sampleCount;
+      schoolCollisionRaycaster.far = radius / Math.cos(Math.PI / 12);
+      for (const direction of schoolCollisionDirections) {
+        schoolCollisionOrigin.set(x, y, z);
+        schoolCollisionRaycaster.set(schoolCollisionOrigin, direction);
+        schoolCollisionIntersections.length = 0;
+        schoolCollisionRaycaster.intersectObject(mesh, false, schoolCollisionIntersections);
+        if (schoolCollisionIntersections.length) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isLowSchoolThreshold(bounds) {
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxZ - bounds.minZ;
+  return bounds.minY <= 0.15
+    && bounds.maxY <= 0.55
+    && (width >= 8 || depth >= 8);
+}
+
+function isSchoolMovementBlocked(
+  fromX,
+  fromZ,
+  toX,
+  toZ,
+  minY,
+  maxY,
+  radius,
+  blockers = null,
+  ignoreThresholds = false,
+) {
+  const deltaX = toX - fromX;
+  const deltaZ = toZ - fromZ;
+  const distance = Math.hypot(deltaX, deltaZ);
+  if (distance < 0.0001) return isSchoolGeometryObstructed(toX, toZ, minY, maxY, radius);
+  schoolMovementDirection.set(deltaX / distance, 0, deltaZ / distance);
+  schoolMovementSide.set(-schoolMovementDirection.z, 0, schoolMovementDirection.x);
+
+  const minX = Math.min(fromX, toX) - radius;
+  const maxX = Math.max(fromX, toX) + radius;
+  const minZ = Math.min(fromZ, toZ) - radius;
+  const maxZ = Math.max(fromZ, toZ) + radius;
+
+  for (const collider of schoolMeshColliders) {
+    const { bounds, mesh } = collider;
+    if (ignoreThresholds && isLowSchoolThreshold(bounds)) continue;
+    if (bounds.maxX < minX || bounds.minX > maxX
+      || bounds.maxZ < minZ || bounds.minZ > maxZ
+      || bounds.maxY < minY || bounds.minY > maxY) continue;
+
+    const sampleMinY = Math.max(minY, bounds.minY);
+    const sampleMaxY = Math.min(maxY, bounds.maxY);
+    const sampleCount = Math.max(2, Math.ceil((sampleMaxY - sampleMinY) / 0.4));
+    schoolCollisionRaycaster.far = distance + radius;
+    for (let heightIndex = 0; heightIndex <= sampleCount; heightIndex += 1) {
+      const y = sampleMinY + ((sampleMaxY - sampleMinY) * heightIndex) / sampleCount;
+      for (const offsetFactor of schoolMovementOffsetFactors) {
+        const offset = offsetFactor * radius;
+        schoolCollisionOrigin.set(
+          fromX + schoolMovementSide.x * offset,
+          y,
+          fromZ + schoolMovementSide.z * offset,
+        );
+        schoolCollisionRaycaster.set(schoolCollisionOrigin, schoolMovementDirection);
+        schoolCollisionIntersections.length = 0;
+        schoolCollisionRaycaster.intersectObject(mesh, false, schoolCollisionIntersections);
+        if (schoolCollisionIntersections.length) {
+          if (blockers) blockers.push(mesh.name);
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function isStudentNavigationSegmentBlocked(from, to, radius = 0.32) {
+  const distance = Math.hypot(to.x - from.x, to.z - from.z);
+  const sampleCount = Math.max(1, Math.ceil(distance / 0.2));
+  for (let index = 1; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount;
+    const x = from.x + (to.x - from.x) * progress;
+    const z = from.z + (to.z - from.z) * progress;
+    for (const collider of playerColliders) {
+      if (collider.minY !== undefined && 1.7 <= collider.minY) continue;
+      if (overlapsActorCollider(x, z, collider, radius)) return true;
+    }
+  }
+  return isSchoolMovementBlocked(
+    from.x,
+    from.z,
+    to.x,
+    to.z,
+    0.08,
+    1.7,
+    radius,
+    null,
+    true,
+  );
 }
 
 function overlapsDynamicActor(x, z, actor) {
@@ -1212,25 +1402,50 @@ function containsPlayerCenter(x, z, collider) {
   return x >= collider.minX && x <= collider.maxX && z >= collider.minZ && z <= collider.maxZ;
 }
 
-function canPlayerOccupy(x, z, playerY = 0) {
+function canPlayerOccupy(x, z, playerY = 0, previousX = x, previousZ = z) {
   for (const collider of playerColliders) {
     if (collider === officeDoorCollider && officeDoorAngle < -0.5) continue;
-    if (collider.schoolWall && classroomDoorways.some((door) => {
-      const doorwayTouchesWall = door.x >= collider.minX - SCHOOL_DOOR_CLEARANCE
-        && door.x <= collider.maxX + SCHOOL_DOOR_CLEARANCE
-        && door.z >= collider.minZ - SCHOOL_DOOR_CLEARANCE
-        && door.z <= collider.maxZ + SCHOOL_DOOR_CLEARANCE;
-      return doorwayTouchesWall && Math.hypot(x - door.x, z - door.z) < SCHOOL_DOOR_CLEARANCE;
-    })) continue;
     if (!overlapsPlayerCollider(x, z, collider)) continue;
     // Allow walking beneath overhead structures (e.g., gate header beams).
     if (collider.minY !== undefined && playerY + PLAYER_HEIGHT <= collider.minY) continue;
     if (collider.jumpable && playerY >= collider.maxY - 0.02) continue;
     return false;
   }
+  if (isSchoolMovementBlocked(
+    previousX,
+    previousZ,
+    x,
+    z,
+    playerY + 0.08,
+    playerY + PLAYER_HEIGHT - 0.08,
+    playerRadius + 0.04,
+  )) {
+    return false;
+  }
   for (const actor of students) if (overlapsDynamicActor(x, z, actor)) return false;
   for (const actor of employees) if (overlapsDynamicActor(x, z, actor)) return false;
   return true;
+}
+
+function resolvePlayerAxis(start, distance, otherCoordinate, moveAlongX, playerY, allowStepUp) {
+  const steps = Math.max(1, Math.ceil(Math.abs(distance) / 0.12));
+  let resolved = start;
+  let resolvedY = playerY;
+  for (let index = 1; index <= steps; index += 1) {
+    const candidate = start + (distance * index) / steps;
+    const x = moveAlongX ? candidate : otherCoordinate;
+    const z = moveAlongX ? otherCoordinate : candidate;
+    const candidateY = allowStepUp
+      ? Math.max(resolvedY, getPlayerSupportHeight(x, z, resolvedY + MAX_STEP_UP_HEIGHT))
+      : resolvedY;
+    const previousX = moveAlongX ? resolved : otherCoordinate;
+    const previousZ = moveAlongX ? otherCoordinate : resolved;
+    if (candidateY - resolvedY > MAX_STEP_UP_HEIGHT
+      || !canPlayerOccupy(x, z, candidateY, previousX, previousZ)) break;
+    resolved = candidate;
+    resolvedY = candidateY;
+  }
+  return { position: resolved, y: resolvedY };
 }
 
 function isCameraObstructed(position) {
@@ -1251,14 +1466,48 @@ function isCameraObstructed(position) {
     const dz = position.z - closestZ;
     if (dx * dx + dz * dz < cameraRadius * cameraRadius) return true;
   }
-  return false;
+  return isSchoolGeometryObstructed(
+    position.x,
+    position.z,
+    position.y - cameraRadius,
+    position.y + cameraRadius,
+    cameraRadius,
+  );
 }
 
-function getPlayerSupportHeight(x, z) {
+function getPlayerSupportHeight(
+  x,
+  z,
+  maxHeight = (player ? player.position.y : 0) + MAX_STEP_UP_HEIGHT,
+) {
   let supportHeight = 0;
   for (const collider of playerColliders) {
-    if (collider.jumpable && containsPlayerCenter(x, z, collider)) {
+    if (collider.jumpable && collider.maxY <= maxHeight && containsPlayerCenter(x, z, collider)) {
       supportHeight = Math.max(supportHeight, collider.maxY);
+    }
+  }
+
+  schoolSupportOrigin.set(x, maxHeight + 0.02, z);
+  schoolSupportRaycaster.set(schoolSupportOrigin, schoolSupportDirection);
+  schoolSupportRaycaster.far = 120;
+  for (const surface of schoolWalkableSurfaces) {
+    if (surface.bounds.minX > x || surface.bounds.maxX < x
+      || surface.bounds.minZ > z || surface.bounds.maxZ < z
+      || surface.bounds.minY > maxHeight
+      || surface.bounds.maxY <= supportHeight) continue;
+    schoolSupportIntersections.length = 0;
+    schoolSupportRaycaster.intersectObject(surface.mesh, false, schoolSupportIntersections);
+    for (const intersection of schoolSupportIntersections) {
+      const height = intersection.point.y;
+      if (!intersection.face) continue;
+      schoolSupportNormalMatrix.getNormalMatrix(surface.mesh.matrixWorld);
+      schoolSupportNormal.copy(intersection.face.normal)
+        .applyMatrix3(schoolSupportNormalMatrix)
+        .normalize();
+      if (schoolSupportNormal.y >= 0.35 && height <= maxHeight && height > supportHeight) {
+        supportHeight = height;
+        break;
+      }
     }
   }
   return supportHeight;
@@ -1997,21 +2246,41 @@ function configureClassroomRoutes(source, sourceToWorld) {
   const doors = [];
   const floors = [];
   source.traverse((object) => {
-    if (object.name.startsWith("Classroom_Door_Pivot") || object.name.startsWith("Classroom_Door_Leaf_Group")) {
-      const leaf = object.children.find((child) => child.name.startsWith("Classroom_Door_Leaf"));
-      const position = (leaf || object).getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld);
-      const pivotPosition = object.getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld);
-      if (pivotPosition.y <= 1.2) doors.push({ object, position });
-    } else if (object.name.startsWith("Classroom_Tile_Floor")) {
+    if (object.name.startsWith("Classroom_Door_Pivot")) doors.push(object);
+  });
+  source.traverse((object) => {
+    if (object.name.startsWith("Classroom_Tile_Floor")) {
       const bounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
       const center = bounds.getCenter(new THREE.Vector3());
       if (!bounds.isEmpty() && center.y <= 1) floors.push({ object, bounds, center });
     }
   });
+  if (!doors.length) {
+    source.traverse((object) => {
+      if (object.name.startsWith("Classroom_Door_Leaf_Group")) doors.push(object);
+    });
+  }
+  const doorways = [];
+  for (const object of doors) {
+    let leaf = null;
+    object.traverse((child) => {
+      if (!leaf && child.isMesh && child.name.startsWith("Classroom_Door_Leaf")) leaf = child;
+    });
+    const pivotPosition = object.getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld);
+    if (pivotPosition.y > 1.2) continue;
 
-  classroomDoorways = doors.map(({ position }) => ({ x: position.x, z: position.z }));
+    let position = pivotPosition.clone();
+    if (leaf) {
+      const leafCenter = new THREE.Box3().setFromObject(leaf).getCenter(new THREE.Vector3()).applyMatrix4(sourceToWorld);
+      const hingeToLeafCenter = leafCenter.sub(pivotPosition);
+      hingeToLeafCenter.y = 0;
+      position.addScaledVector(hingeToLeafCenter, hingeToLeafCenter.length() > 0.15 ? 2 : 0);
+    }
+    doorways.push({ object, position });
+  }
+
   const roomsByFloor = new Map();
-  for (const door of doors) {
+  for (const door of doorways) {
     const sameWingFloors = floors.filter((floor) => floor.object.parent === door.object.parent);
     const candidates = sameWingFloors.length ? sameWingFloors : floors;
     let nearestFloor = null;
@@ -2041,6 +2310,15 @@ function configureClassroomRoutes(source, sourceToWorld) {
       room.floor.center.z - room.door.position.z,
     ).normalize();
     const lateral = new THREE.Vector2(-inward.y, inward.x);
+    const approachDistance = 0.9;
+    const approach = {
+      x: room.door.position.x - inward.x * approachDistance,
+      z: room.door.position.z - inward.y * approachDistance,
+    };
+    const interior = {
+      x: room.door.position.x + inward.x * approachDistance,
+      z: room.door.position.z + inward.y * approachDistance,
+    };
     const doorToFloor = Math.hypot(
       room.floor.center.x - room.door.position.x,
       room.floor.center.z - room.door.position.z,
@@ -2066,11 +2344,84 @@ function configureClassroomRoutes(source, sourceToWorld) {
       }
     }
     return {
-      door: { x: room.door.position.x, z: room.door.position.z },
+      approach,
+      doorway: { x: room.door.position.x, z: room.door.position.z },
+      interior,
+      inward: { x: inward.x, z: inward.y },
       seats,
       nextSeatIndex: 0,
     };
   });
+}
+
+function configureStudentClassroomNavigation() {
+  const entryClusters = [];
+  for (const surface of schoolWalkableSurfaces) {
+    if (!surface.mesh.name.startsWith("Entrance_Step")) continue;
+    const centerX = (surface.bounds.minX + surface.bounds.maxX) / 2;
+    const centerZ = (surface.bounds.minZ + surface.bounds.maxZ) / 2;
+    if (centerX < 18 || centerX > 29) continue;
+    let cluster = entryClusters.find((entry) => Math.abs(entry.z - centerZ) < 3);
+    if (!cluster) {
+      cluster = { z: centerZ, count: 0 };
+      entryClusters.push(cluster);
+    }
+    cluster.z = (cluster.z * cluster.count + centerZ) / (cluster.count + 1);
+    cluster.count += 1;
+  }
+  const entryZs = entryClusters.map((entry) => entry.z);
+  const navigableRooms = [];
+  const hallwayOffsets = [-1, -0.8, -1.2, -0.6, -1.4];
+
+  for (const classroom of classroomRoutes) {
+    if (classroom.inward.x < 0.8 || classroom.doorway.x < 20) continue;
+    const lateral = { x: -classroom.inward.z, z: classroom.inward.x };
+    const hallwayX = classroom.doorway.x + classroom.inward.x * 0.4;
+    const sortedEntryZs = [...entryZs].sort(
+      (a, b) => Math.abs(a - classroom.doorway.z) - Math.abs(b - classroom.doorway.z),
+    );
+    let navigationPoints = null;
+    let reachableSeats = [];
+
+    for (const entryZ of sortedEntryZs) {
+      for (const offset of hallwayOffsets) {
+        const hallwayDoorZ = classroom.doorway.z + lateral.z * offset;
+        const interior = {
+          x: classroom.doorway.x + classroom.inward.x * 0.9 + lateral.x * offset,
+          z: classroom.doorway.z + classroom.inward.z * 0.9 + lateral.z * offset,
+        };
+        const points = [
+          ...STUDENT_WALKWAY_POINTS,
+          { x: 0, z: entryZ },
+          { x: 20, z: entryZ },
+          { x: hallwayX, z: entryZ },
+          { x: hallwayX, z: hallwayDoorZ },
+          interior,
+        ];
+        const routeIsClear = points.slice(1).every((point, index) => (
+          !isStudentNavigationSegmentBlocked(points[index], point)
+        ));
+        if (!routeIsClear) continue;
+
+        reachableSeats = classroom.seats.filter((seat) => (
+          !isStudentNavigationSegmentBlocked(interior, seat)
+        ));
+        if (!reachableSeats.length) continue;
+        navigationPoints = points;
+        break;
+      }
+      if (navigationPoints) break;
+    }
+    if (!navigationPoints) continue;
+    classroom.navigationPoints = navigationPoints;
+    classroom.seats = reachableSeats;
+    navigableRooms.push(classroom);
+  }
+
+  if (!navigableRooms.length) {
+    throw new Error("Không tìm thấy lối đi thông thoáng từ sân trường đến phòng học.");
+  }
+  classroomRoutes = navigableRooms;
 }
 
 function buildSchoolBuilding() {
@@ -2111,19 +2462,44 @@ function buildSchoolBuilding() {
       if (position.y <= 1.2) object.rotation.y += Math.PI / 2;
     });
     schoolTemplate.updateMatrixWorld(true);
+    const isOpenGroundFloorDoorLeaf = (object) => {
+      let ancestor = object;
+      while (ancestor && ancestor !== source) {
+        if (ancestor.name.startsWith("Classroom_Door_Leaf_Group")) {
+          return ancestor.getWorldPosition(new THREE.Vector3()).applyMatrix4(sourceToWorld).y <= 1.2;
+        }
+        ancestor = ancestor.parent;
+      }
+      return false;
+    };
     source.traverse((object) => {
       if (!object.isMesh
-        || object.name.startsWith("Classroom_Door_Leaf")
         || object.name.startsWith("Bridge_Support_Column")
         || object.name.startsWith("Bridge_Pier_Plinth")) return;
+      if (isOpenGroundFloorDoorLeaf(object)) return;
       const wallBounds = new THREE.Box3().setFromObject(object).applyMatrix4(sourceToWorld);
       const wallSize = wallBounds.getSize(new THREE.Vector3());
-      if (wallBounds.isEmpty()
-        || wallBounds.min.y >= PLAYER_HEIGHT
-        || wallBounds.max.y <= 0.1
-        || wallSize.y < 1.65
-        || Math.min(wallSize.x, wallSize.z) > 0.55) return;
-      addPlayerBoxCollider(wallBounds, false, true);
+      if (wallBounds.isEmpty()) return;
+      const bounds = {
+        minX: wallBounds.min.x,
+        maxX: wallBounds.max.x,
+        minY: wallBounds.min.y,
+        maxY: wallBounds.max.y,
+        minZ: wallBounds.min.z,
+        maxZ: wallBounds.max.z,
+      };
+      const mesh = new THREE.Mesh(object.geometry, schoolCollisionMaterial);
+      mesh.name = object.name;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(sourceToWorld).multiply(object.matrixWorld);
+      mesh.matrixWorld.copy(mesh.matrix);
+      if (object.name.startsWith("Classroom_Door_Leaf") && wallBounds.min.y < PLAYER_HEIGHT) return;
+      if (WALKABLE_SCHOOL_SURFACE_PREFIXES.some((prefix) => object.name.startsWith(prefix))) {
+        schoolWalkableSurfaces.push({ mesh, bounds });
+        return;
+      }
+      if (wallBounds.min.y >= PLAYER_HEIGHT || wallBounds.max.y <= 0.1 || wallSize.y < 0.12) return;
+      schoolMeshColliders.push({ mesh, bounds });
     });
     let parkingSignMountBounds = null;
     let parkingSignMountDistance = Infinity;
@@ -2250,9 +2626,10 @@ function buildSchoolBuilding() {
     makeBox(scene, 17 + step * 0.8, 0.22, 0.85, step % 2 ? trim : warmStone, [0, 0.11 + step * 0.22, 31.7 + step * 0.78], false);
   }
   building.position.set(0, 0, 48);
-  classroomDoorways = [];
   classroomRoutes = [{
-    door: { x: 0, z: 40.7 },
+    approach: { x: 0, z: 39.8 },
+    doorway: { x: 0, z: 40.7 },
+    interior: { x: 0, z: 41.6 },
     seats: Array.from({ length: 12 }, (_, index) => ({
       x: -3 + (index % 4) * 2,
       z: 42 + Math.floor(index / 4) * 1.1,
@@ -2350,10 +2727,10 @@ function buildLandscaping() {
   }
 
   for (const { x, z, yaw } of [
-    { x: -7.5, z: 4, yaw: Math.PI / 2 },
-    { x: -7.5, z: 34, yaw: Math.PI / 2 },
-    { x: 7.5, z: 4, yaw: -Math.PI / 2 },
-    { x: 7.5, z: 34, yaw: -Math.PI / 2 },
+    { x: -18, z: 20, yaw: Math.PI / 2 },
+    { x: -18, z: 26, yaw: Math.PI / 2 },
+    { x: 18, z: 20, yaw: -Math.PI / 2 },
+    { x: 18, z: 26, yaw: -Math.PI / 2 },
   ]) {
     const bench = benchTemplate ? benchTemplate.clone(true) : new THREE.Group();
     if (!benchTemplate) {
@@ -2426,11 +2803,12 @@ function buildCampusDetails() {
   const lampLocations = [
     [-8.5, -14], [8.5, -14],
     [-8.8, -1], [8.8, -1],
-    [-8.8, 48], [8.8, 48],
-    [-43, 13], [43, 13],
-    [-43, 34], [43, 34],
-    [-43, 55], [43, 55],
-    [-43, 76], [43, 76],
+    [-23, 22], [23, 22],
+    [-35, 10], [35, 10],
+    [-35, 30], [35, 30],
+    [-35, 50], [35, 50],
+    [-35, 70], [35, 70],
+    [-35, 90], [35, 90],
   ];
   for (const [x, z] of lampLocations) {
     makeCylinder(scene, 0.17, 0.2, 0.3, pole, [x, 0.15, z], 12);
@@ -2863,6 +3241,7 @@ function createActor({
     routeIndex: 0,
     slot: null,
     waitTime: 0,
+    bikeNeedsAlignment: false,
     removed: false,
     isGuard,
   };
@@ -2871,6 +3250,7 @@ function createActor({
 
 function setRoute(actor, points, nextState) {
   actor.route = points.map((point) => new THREE.Vector3(point.x, 0, point.z));
+  actor.routeArrivalRadii = points.map((point) => point.arrivalRadius ?? 0.16);
   actor.routeIndex = 0;
   actor.state = nextState;
   actor.visual.setMotion("walk");
@@ -2882,17 +3262,55 @@ function routeActor(actor, delta) {
   const dx = target.x - actor.root.position.x;
   const dz = target.z - actor.root.position.z;
   const distance = Math.hypot(dx, dz);
-  if (distance < 0.16) {
-    actor.root.position.x = target.x;
-    actor.root.position.z = target.z;
+  if (distance <= actor.routeArrivalRadii[actor.routeIndex]) {
     actor.routeIndex += 1;
     return actor.routeIndex >= actor.route.length;
   }
   const speed = actor.state === "arriving" || actor.state === "leaving" ? 2.45 : 2.8;
   const step = Math.min(distance, speed * delta);
-  actor.root.position.x += (dx / distance) * step;
-  actor.root.position.z += (dz / distance) * step;
-  actor.root.rotation.y = Math.atan2(dx, dz);
+  const stepX = (dx / distance) * step;
+  const stepZ = (dz / distance) * step;
+  const fromX = actor.root.position.x;
+  const fromZ = actor.root.position.z;
+  const fromY = actor.root.position.y;
+  const nextX = fromX + stepX;
+  const nextZ = fromZ + stepZ;
+  const nextY = getPlayerSupportHeight(nextX, nextZ, fromY + MAX_STEP_UP_HEIGHT);
+  if (nextY - fromY <= MAX_STEP_UP_HEIGHT
+    && !isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, nextY)) {
+    actor.root.position.x += stepX;
+    actor.root.position.z += stepZ;
+    actor.root.position.y = nextY;
+  } else if (isSchoolMovementBlocked(
+    fromX,
+    fromZ,
+    fromX + stepX,
+    fromZ + stepZ,
+    Math.min(fromY, nextY) + 0.08,
+    Math.max(fromY, nextY) + 1.7,
+    getActorCollisionRadius(actor),
+    null,
+    true,
+  )) {
+    return false;
+  } else {
+    const tryXFirst = Math.abs(stepX) >= Math.abs(stepZ);
+    const axisOrder = tryXFirst ? ["x", "z"] : ["z", "x"];
+    for (const axis of axisOrder) {
+      const nextX = fromX + (axis === "x" ? stepX : 0);
+      const nextZ = fromZ + (axis === "z" ? stepZ : 0);
+      const axisY = getPlayerSupportHeight(nextX, nextZ, fromY + MAX_STEP_UP_HEIGHT);
+      if (axisY - fromY > MAX_STEP_UP_HEIGHT
+        || isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, axisY)) continue;
+      actor.root.position.x = nextX;
+      actor.root.position.z = nextZ;
+      actor.root.position.y = axisY;
+      break;
+    }
+  }
+  const movedX = actor.root.position.x - fromX;
+  const movedZ = actor.root.position.z - fromZ;
+  if (movedX || movedZ) actor.root.rotation.y = Math.atan2(movedX, movedZ);
   return false;
 }
 
@@ -2914,8 +3332,10 @@ function getEntryScheduleMessage(minutes) {
 
 function spawnStudent() {
   if (!isStudentEntryWindow(save.gameMinutes)) return;
+  const parkingSlots = getParkingSlotPositions();
   const waitingCount = students.filter((student) => student.state === "waitingEntry" || student.state === "arriving").length;
-  if (waitingCount >= 3 || students.length >= 9) return;
+  if (waitingCount >= MAX_WAITING_STUDENTS
+    || students.length >= Math.min(MAX_ACTIVE_STUDENTS, parkingSlots.length)) return;
   const name = studentNames[Math.floor(Math.random() * studentNames.length)];
   const modelKey = studentModels[Math.floor(Math.random() * studentModels.length)];
   const student = createActor({
@@ -2927,10 +3347,15 @@ function spawnStudent() {
     valid: Math.random() > 0.16,
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
-  student.slot = nextBikeSlot++ % getParkingSlotPositions().length;
+  student.slot = nextBikeSlot++ % parkingSlots.length;
   const queueOffset = waitingCount * 2.3;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
   students.push(student);
+}
+
+function nextStudentSpawnDelay() {
+  return STUDENT_SPAWN_INTERVAL_MIN
+    + Math.random() * (STUDENT_SPAWN_INTERVAL_MAX - STUDENT_SPAWN_INTERVAL_MIN);
 }
 
 function getParkingSlotPositions() {
@@ -2982,22 +3407,24 @@ function startStudentDeparture(automatic = false) {
     showToast("Chưa đến giờ tan học. Ca chiều chỉ được ra cổng lúc 17:30.", "warn");
     return;
   }
-  const departing = students.filter((student) => ["inClass", "toClass", "parked", "needsParking", "toParking"].includes(student.state));
+  const departing = students.filter((student) => ["inClass", "toClass", "toParking"].includes(student.state));
   if (!departing.length) {
-    if (!automatic) showToast("Chưa có xe trong nhà xe. Hãy kiểm tra thẻ vào và xếp xe trước.", "warn");
+    if (!automatic) showToast("Chưa có xe trong nhà xe. Hãy xác minh thẻ sinh viên trước.", "warn");
     return;
   }
   departing.forEach((student, index) => {
     student.visual.root.visible = true;
     student.bike.rotation.y = 0;
     student.exitQueueOrder = nextExitQueueOrder++;
-    const queueZ = WORLD.exitStopZ + index * 2.2;
+    const queueZ = WORLD.exitStopZ + index * EXIT_QUEUE_SPACING;
     if (student.state === "inClass" || student.state === "toClass") {
       student.root.visible = true;
       const parking = student.bikeParkingPosition;
       const classroom = student.classroomRoute || classroomRoutes[0];
       setRoute(student, [
-        classroom.door,
+        ...(classroom.navigationPoints
+          ? [...classroom.navigationPoints].reverse()
+          : [classroom.interior, { ...classroom.doorway, arrivalRadius: 0.55 }, classroom.approach, ...STUDENT_WALKWAY_POINTS]),
         { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
         { x: parking.x, z: parking.z },
       ], "toBike");
@@ -3043,10 +3470,8 @@ function updateActors(delta) {
       }
     } else if (actor.state === "toParking") {
       if (routeActor(actor, delta)) {
-        actor.state = "needsParking";
-        actor.visual.setMotion("idle");
-        actor.bike.rotation.y = 0.18;
-        showToast(`${actor.name} đã đưa xe vào nhà xe. Căn xe vào ô vàng bằng E.`);
+        parkBikeForClass(actor);
+        showToast(`${actor.name} đã tới ô gửi và đang đi vào lớp. Đến gần xe để xếp vào vạch.`);
       }
     } else if (actor.state === "toClass") {
       if (routeActor(actor, delta)) {
@@ -3059,7 +3484,7 @@ function updateActors(delta) {
     } else if (actor.state === "toBike") {
       if (routeActor(actor, delta)) {
         collectStudentBike(actor);
-        const queueZ = WORLD.exitStopZ + actor.exitQueueOrder * 2.2;
+        const queueZ = WORLD.exitStopZ + actor.exitQueueOrder * EXIT_QUEUE_SPACING;
         setRoute(actor, [
           { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
           { x: WORLD.exitLaneX, z: -5 },
@@ -3078,11 +3503,8 @@ function updateActors(delta) {
         finishActor(actor);
         if (exitedThroughGate) advanceExitQueue();
       }
-    } else if (actor.state === "waitingEntry" || actor.state === "needsParking" || actor.state === "waitingExit" || actor.state === "inClass") {
+    } else if (actor.state === "waitingEntry" || actor.state === "waitingExit" || actor.state === "inClass") {
       actor.waitTime += delta;
-    } else if (actor.state === "parked") {
-      actor.waitTime += delta;
-      if (actor.waitTime > 2.4) actor.visual.root.visible = false;
     }
     actor.visual.update(delta);
   }
@@ -3162,6 +3584,7 @@ function parkBikeForClass(student) {
   student.bike.quaternion.copy(rotation);
   student.bike.scale.copy(scale);
   student.bikeParkingPosition = student.root.position.clone();
+  student.bikeNeedsAlignment = true;
 
   const classroom = classroomRoutes[Math.floor(Math.random() * classroomRoutes.length)];
   student.classroomRoute = classroom;
@@ -3170,12 +3593,18 @@ function parkBikeForClass(student) {
   student.visual.root.visible = true;
   setRoute(student, [
     { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
-    classroom.door,
+    ...(classroom.navigationPoints || [
+      ...STUDENT_WALKWAY_POINTS,
+      classroom.approach,
+      { ...classroom.doorway, arrivalRadius: 0.55 },
+      classroom.interior,
+    ]),
     classroom.seats[student.classSeatIndex],
   ], "toClass");
 }
 
 function collectStudentBike(student) {
+  student.bikeNeedsAlignment = false;
   student.root.position.copy(student.bikeParkingPosition);
   student.root.rotation.set(0, 0, 0);
   student.bike.removeFromParent();
@@ -3185,19 +3614,17 @@ function collectStudentBike(student) {
   student.bike.scale.set(1, 1, 1);
 }
 
-function alignBike(student) {
-  if (student.state !== "needsParking") return;
-  student.state = "parked";
-  student.waitTime = 0;
-  // Keep the bike parallel to the bay sides and turn its nose into the bay.
-  student.root.rotation.y = 0;
-  student.bike.rotation.y = Math.PI;
-  const spot = nextParkingPosition(student);
-  student.root.position.set(spot.x, 0, spot.z);
-  student.visual.setMotion("idle");
+function alignParkedBike(student) {
+  if (!student.bikeNeedsAlignment || student.bike.parent !== scene) return;
+  const spot = student.bikeParkingPosition;
+  student.bike.rotation.set(0, Math.PI, 0);
+  student.bike.updateMatrixWorld(true);
+  const bikeCenter = new THREE.Box3().setFromObject(student.bike).getCenter(new THREE.Vector3());
+  student.bike.position.x += spot.x - bikeCenter.x;
+  student.bike.position.z += spot.z - bikeCenter.z;
+  student.bikeNeedsAlignment = false;
   recordMission("park");
-  award(18, 45, "Xe đã nằm gọn trong ô đỗ. Sinh viên đang đi vào phòng học.");
-  parkBikeForClass(student);
+  award(18, 45, "Xe đã được căn giữa ô gửi.");
 }
 
 function getExitQueueFront() {
@@ -3212,7 +3639,7 @@ function advanceExitQueue() {
     .sort((a, b) => a.exitQueueOrder - b.exitQueueOrder);
 
   queued.forEach((student, index) => {
-    const targetZ = WORLD.exitStopZ + index * 2.2;
+    const targetZ = WORLD.exitStopZ + index * EXIT_QUEUE_SPACING;
     if (student.state === "toExit" && student.route.length) {
       student.route[student.route.length - 1].set(WORLD.exitLaneX, 0, targetZ);
       return;
@@ -3235,17 +3662,22 @@ function checkExit(student) {
 function getNearbyTarget() {
   let nearest = null;
   let nearestDistance = Infinity;
+  let nearestKind = "";
   const exitQueueFront = getExitQueueFront();
   for (const student of students) {
-    if (!["waitingEntry", "needsParking", "waitingExit"].includes(student.state)) continue;
-    if (student.state === "waitingExit" && student !== exitQueueFront) continue;
-    const distance = Math.hypot(student.root.position.x - player.position.x, student.root.position.z - player.position.z);
+    const isParkingBike = student.bikeNeedsAlignment && student.bike.parent === scene;
+    const canCheckEntry = student.state === "waitingEntry";
+    const canCheckExit = student.state === "waitingExit" && student === exitQueueFront;
+    if (!isParkingBike && !canCheckEntry && !canCheckExit) continue;
+    const targetPosition = isParkingBike ? student.bike.position : student.root.position;
+    const distance = Math.hypot(targetPosition.x - player.position.x, targetPosition.z - player.position.z);
     if (distance < nearestDistance) {
       nearestDistance = distance;
       nearest = student;
+      nearestKind = isParkingBike ? "bike" : student.state === "waitingEntry" ? "entry" : "exit";
     }
   }
-  return nearest && nearestDistance < 3.9 ? { actor: nearest, distance: nearestDistance } : null;
+  return nearest && nearestDistance < 3.9 ? { actor: nearest, distance: nearestDistance, kind: nearestKind } : null;
 }
 
 function isPlayerInsideGuardOffice() {
@@ -3340,6 +3772,10 @@ function standFromBench() {
 function updateInteractionUI() {
   const prompt = $("#interaction-prompt");
   const card = $("#target-card");
+  const actionButton = $("#target-action");
+  const touchActionLabel = $("#touch-interact-label");
+  actionButton.hidden = true;
+  touchActionLabel.textContent = "TƯƠNG TÁC";
   if (!running || currentPanel) {
     prompt.classList.remove("is-visible");
     card.classList.remove("is-visible");
@@ -3381,26 +3817,26 @@ function updateInteractionUI() {
     card.classList.remove("is-visible");
     return;
   }
-  const { actor, distance } = target;
-  $("#target-avatar").textContent = "SV";
-  let action = "";
-  let type = "";
-  if (actor.state === "waitingEntry") {
-    action = "kiểm tra thẻ sinh viên";
-    type = "SINH VIÊN · LÀN VÀO";
-  } else if (actor.state === "needsParking") {
-    action = "căn xe vào đúng ô";
-    type = "NHÀ XE · CẦN SẮP XẾP";
-  } else if (actor.state === "waitingExit") {
-    action = "xác nhận thẻ ra cổng";
-    type = "SINH VIÊN · LÀN RA";
-  }
+  const { actor, distance, kind } = target;
+  const action = kind === "bike"
+    ? "xếp xe vào đúng ô"
+    : kind === "entry" ? "kiểm tra thẻ sinh viên" : "xác nhận thẻ ra cổng";
+  const type = kind === "bike"
+    ? "NHÀ XE · XE CHỜ XẾP"
+    : kind === "entry" ? "SINH VIÊN · LÀN VÀO" : "SINH VIÊN · LÀN RA";
+  const actionLabel = kind === "bike" ? "XẾP XE" : kind === "entry" ? "SOÁT VÀO" : "SOÁT RA";
+  $("#target-avatar").textContent = kind === "bike" ? "XE" : "SV";
   prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ${action}`;
   prompt.classList.add("is-visible");
   $("#target-type").textContent = type;
-  $("#target-name").textContent = actor.name;
-  $("#target-id").textContent = actor.card ? `Mã thẻ: ${actor.card}` : "Xe đang chờ trong nhà xe";
+  $("#target-name").textContent = kind === "bike" ? `Xe của ${actor.name}` : actor.name;
+  $("#target-id").textContent = kind === "bike"
+    ? "Căn xe vào giữa ô, thẳng theo vạch"
+    : actor.card ? `Mã thẻ: ${actor.card}` : "Sinh viên đang chờ";
   $("#target-distance").textContent = `${distance.toFixed(1)}m`;
+  actionButton.textContent = actionLabel;
+  actionButton.hidden = false;
+  touchActionLabel.textContent = actionLabel;
   card.classList.add("is-visible");
 }
 
@@ -3424,10 +3860,10 @@ function interact() {
     showToast(`Đi gần sinh viên hoặc xe cần xử lý rồi nhấn ${getKeyBindingLabel("interact")}.`, "warn");
     return;
   }
-  const { actor } = target;
-  if (actor.state === "waitingEntry") inspectStudent(actor, false);
-  else if (actor.state === "needsParking") alignBike(actor);
-  else if (actor.state === "waitingExit") checkExit(actor);
+  const { actor, kind } = target;
+  if (kind === "bike") alignParkedBike(actor);
+  else if (kind === "entry") inspectStudent(actor, false);
+  else if (kind === "exit") checkExit(actor);
 }
 
 function startSleep() {
@@ -3829,14 +4265,21 @@ function resize() {
 
 function updatePlayer(delta) {
   if (!running || currentPanel || mapExpanded || sitting || !player) return;
-  const supportHeight = getPlayerSupportHeight(player.position.x, player.position.z);
-  if (jumpVelocity !== 0 || player.position.y > supportHeight) {
+  const supportHeight = getPlayerSupportHeight(
+    player.position.x,
+    player.position.z,
+    player.position.y + MAX_STEP_UP_HEIGHT,
+  );
+  const grounded = jumpVelocity === 0 && player.position.y <= supportHeight + 0.03;
+  if (jumpVelocity !== 0 || player.position.y > supportHeight + 0.02) {
     player.position.y = Math.max(supportHeight, player.position.y + jumpVelocity * delta);
     jumpVelocity -= 18 * delta;
     if (player.position.y <= supportHeight) {
       player.position.y = supportHeight;
       jumpVelocity = 0;
     }
+  } else if (supportHeight > player.position.y) {
+    player.position.y = supportHeight;
   }
   const forward = keyBindings.forward.some((code) => pressedKeys.has(code)) || touchKeys.has("forward");
   const back = keyBindings.back.some((code) => pressedKeys.has(code)) || touchKeys.has("back");
@@ -3857,11 +4300,23 @@ function updatePlayer(delta) {
     const stepZ = desiredDirection.z * distance;
     const nextX = THREE.MathUtils.clamp(player.position.x + stepX, MAP_BOUNDS.minX + 2, MAP_BOUNDS.maxX - 2);
     const nextZ = THREE.MathUtils.clamp(player.position.z + stepZ, MAP_BOUNDS.minZ, MAP_BOUNDS.maxZ - 2);
-    let resolvedX = player.position.x;
-    let resolvedZ = player.position.z;
-    if (canPlayerOccupy(nextX, resolvedZ, player.position.y)) resolvedX = nextX;
-    if (canPlayerOccupy(resolvedX, nextZ, player.position.y)) resolvedZ = nextZ;
-    player.position.set(resolvedX, player.position.y, resolvedZ);
+    const resolvedX = resolvePlayerAxis(
+      player.position.x,
+      nextX - player.position.x,
+      player.position.z,
+      true,
+      player.position.y,
+      grounded,
+    );
+    const resolvedZ = resolvePlayerAxis(
+      player.position.z,
+      nextZ - player.position.z,
+      resolvedX.position,
+      false,
+      resolvedX.y,
+      grounded,
+    );
+    player.position.set(resolvedX.position, resolvedZ.y, resolvedZ.position);
     playerVisual.setMotion(runningFast ? "run" : "walk");
     playerVisual.root.rotation.y = Math.PI - yaw;
   } else {
@@ -4032,7 +4487,7 @@ function advanceGameTime(realDelta) {
     if (isClassDismissalTime(save.gameMinutes)) {
       startStudentDeparture(true);
       if (save.gameMinutes === AFTERNOON_CLASS_END_MINUTE) redirectPendingEntriesAfterClass();
-      spawnTimer = 10.5 + Math.random() * 4.5;
+      spawnTimer = nextStudentSpawnDelay();
     }
     if (save.gameMinutes === MORNING_MINUTE) {
       save.gameDay += 1;
@@ -4101,7 +4556,7 @@ function animate() {
         spawnTimer -= delta;
         if (spawnTimer <= 0) {
           spawnStudent();
-          spawnTimer = 10.5 + Math.random() * 4.5;
+          spawnTimer = nextStudentSpawnDelay();
         }
       }
       updateShiftClock();
@@ -4207,6 +4662,11 @@ function configureControls() {
   $("#open-missions").addEventListener("click", () => openPanel("missions"));
   $("#map-toggle").addEventListener("click", () => setMapExpanded(!mapExpanded));
   $("#map-backdrop").addEventListener("click", () => setMapExpanded(false));
+  $("#target-action").addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    interact();
+  });
   $("#touch-interact").addEventListener("pointerdown", (event) => { event.preventDefault(); interact(); });
   document.querySelectorAll("[data-panel]").forEach((button) => {
     button.addEventListener("click", () => openPanel(button.dataset.panel));
@@ -4273,6 +4733,7 @@ async function initialize() {
     setupRenderer();
     buildCampus();
     buildPlayerColliders();
+    if (classroomRoutes.some((classroom) => classroom.inward)) configureStudentClassroomNavigation();
     createPlayer();
     updateWorldLighting(save.gameMinutes);
     configureControls();
