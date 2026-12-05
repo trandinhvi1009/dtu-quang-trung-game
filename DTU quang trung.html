@@ -98,8 +98,9 @@
                 <li><b>01</b><span><strong>Soát thẻ vào cổng</strong><small>Đi đến gần sinh viên đang chờ ở làn vào, nhấn tương tác để xác minh thẻ.</small></span></li>
                 <li><b>02</b><span><strong>Xếp xe đúng ô</strong><small>Sinh viên dắt xe tới ô gửi rồi tự vào lớp. Đến gần xe, nhấn E hoặc nút XẾP XE để căn xe ngay ngắn và hoàn thành nhiệm vụ.</small></span></li>
                 <li><b>03</b><span><strong>Điều phối tan học</strong><small>Chọn “Bắt đầu tan học” trong thẻ nhiệm vụ. Sinh viên sẽ tự lấy xe; kiểm tra thẻ khi các bạn đến làn ra.</small></span></li>
-                <li><b>04</b><span><strong>Nhận thưởng và nâng cấp</strong><small>Hoàn thành mục tiêu để nhận XP, tiền; dùng tiền mua trang phục hoặc thuê đồng đội bảo vệ.</small></span></li>
-                <li><b>05</b><span><strong>Nghỉ qua đêm</strong><small>Sau 18:30, đến giường trong phòng trực và nhấn tương tác để ngủ đến 06:00 hôm sau.</small></span></li>
+                <li><b>04</b><span><strong>Truy bắt sinh viên trốn học</strong><small>Mỗi ngày có 1–2 sinh viên lần lượt bỏ trốn qua cổng trước và chạy ra khu vực tuần tra phía đông. Theo dấu chấm đỏ trên bản đồ, chạy nhanh bằng Shift và nhấn E khi áp sát.</small></span></li>
+                <li><b>05</b><span><strong>Nhận thưởng và nâng cấp</strong><small>Hoàn thành mục tiêu để nhận XP, tiền; dùng tiền mua trang phục hoặc thuê đồng đội bảo vệ.</small></span></li>
+                <li><b>06</b><span><strong>Nghỉ qua đêm</strong><small>Sau 18:30, đến giường trong phòng trực và nhấn tương tác để ngủ đến 06:00 hôm sau.</small></span></li>
               </ol>
             </section>
 
@@ -111,7 +112,7 @@
                 <div><kbd>V</kbd><span>Chuyển góc nhìn thứ nhất / thứ ba</span></div>
                 <div><kbd data-key-hint="sprint">SHIFT</kbd><span>Chạy nhanh</span></div>
                 <div><kbd data-key-hint="jump">SPACE</kbd><span>Nhảy</span></div>
-                <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, ngồi / ngủ ở giường</span></div>
+                <div><kbd data-key-hint="interact">E</kbd><span>Soát thẻ, xếp xe, bắt sinh viên, ngồi / ngủ</span></div>
                 <div><kbd data-key-hint="missions">J</kbd><span>Mở nhiệm vụ</span></div>
                 <div><kbd data-key-hint="map">M</kbd><span>Mở bản đồ toàn khuôn viên</span></div>
                 <div><kbd data-key-hint="shop">B</kbd><span>Mở cửa hàng</span></div>
@@ -163,11 +164,16 @@
       <button id="map-toggle" class="mini-map-wrap hud-card" type="button" data-hotkey="map" aria-label="Mở bản đồ toàn khuôn viên (M)" aria-expanded="false">
         <span class="map-heading"><span class="hud-card-title">MAP</span><span class="map-expanded-hint">NHẤN PHÍM ĐỂ ĐÓNG</span><kbd data-key-hint="map">M</kbd></span>
         <canvas id="minimap" width="320" height="320"></canvas>
-        <span class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span></span>
+        <span class="map-legend"><span><i class="legend-player"></i>Bạn</span><span><i class="legend-student"></i>Sinh viên</span><span><i class="legend-fugitive"></i>Bỏ trốn</span></span>
       </button>
 
       <div id="crosshair" class="crosshair" aria-hidden="true"><i></i><i></i></div>
       <div id="interaction-prompt" class="interaction-prompt" aria-live="polite"></div>
+      <aside id="fugitive-alert" class="fugitive-alert hud-card" aria-live="polite" hidden>
+        <span class="fugitive-alert-icon" aria-hidden="true">!</span>
+        <span class="fugitive-alert-copy"><strong>SINH VIÊN BỎ TRỐN</strong><small>Chấm đỏ trên bản đồ · áp sát và nhấn E</small></span>
+        <strong id="fugitive-alert-distance" class="fugitive-alert-distance">0 m</strong>
+      </aside>
       <div id="target-card" class="target-card" aria-live="polite">
         <div id="target-avatar" class="target-avatar">SV</div>
         <div class="target-copy"><small id="target-type">SINH VIÊN · LÀN VÀO</small><strong id="target-name">Nguyễn Minh Anh</strong><span id="target-id">Mã thẻ: DTU-240183</span></div>
@@ -179,7 +185,7 @@
         <div class="mission-clock"><strong id="shift-clock">07:30</strong></div>
         <button id="open-missions" class="mission-launch" type="button" data-hotkey="missions" aria-label="Mở tất cả nhiệm vụ (J)">
           <span class="mission-launch-icon" aria-hidden="true">☷</span>
-          <span class="mission-launch-copy"><strong>NHIỆM VỤ</strong><small id="mission-progress-count">0 / 4 HOÀN THÀNH</small></span>
+          <span class="mission-launch-copy"><strong>NHIỆM VỤ</strong><small id="mission-progress-count">0 / 5 HOÀN THÀNH</small></span>
           <kbd data-key-hint="missions">J</kbd>
         </button>
       </aside>

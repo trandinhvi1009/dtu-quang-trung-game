@@ -167,6 +167,21 @@ button { font: inherit; }
 .map-legend i { width: 5px; height: 5px; display: inline-block; border-radius: 50%; }
 .legend-player { background: var(--accent); }
 .legend-student { background: var(--warm); }
+.legend-fugitive { background: #e8564f; }
+
+.fugitive-alert { position: absolute; z-index: 4; top: 274px; left: 26px; width: min(340px, calc(100vw - 52px)); display: flex; align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid rgba(232, 86, 79, .55); border-radius: 14px; background: rgba(91, 35, 34, .94); color: #fff8f1; box-shadow: 0 12px 30px rgba(37, 16, 16, .22); backdrop-filter: blur(12px); animation: fugitive-alert-flash .9s ease-in-out infinite; }
+.fugitive-alert[hidden] { display: none; }
+.fugitive-alert-icon { width: 27px; height: 27px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid rgba(255, 216, 199, .44); border-radius: 50%; background: rgba(232, 86, 79, .28); color: #ffd1c2; font: 800 17px "DM Mono", monospace; animation: fugitive-pulse 1.15s ease-in-out infinite alternate; }
+.fugitive-alert-copy { display: grid; gap: 4px; min-width: 0; }
+.fugitive-alert-copy strong { font: 700 8px "DM Mono", monospace; letter-spacing: .7px; }
+.fugitive-alert-copy small { color: rgba(255, 242, 231, .78); font-size: 8px; }
+.fugitive-alert-distance { margin-left: auto; color: #ffd1c2; font: 700 12px "DM Mono", monospace; white-space: nowrap; }
+@keyframes fugitive-alert-flash {
+  0%, 100% { background: rgba(91, 35, 34, .94); border-color: rgba(232, 86, 79, .55); box-shadow: 0 12px 30px rgba(37, 16, 16, .22); }
+  50% { background: rgba(151, 24, 24, .98); border-color: rgba(255, 78, 78, .98); box-shadow: 0 0 0 4px rgba(255, 38, 38, .2), 0 12px 30px rgba(37, 16, 16, .3); }
+}
+@keyframes fugitive-pulse { to { box-shadow: 0 0 0 5px rgba(232, 86, 79, .12); transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .fugitive-alert, .fugitive-alert-icon { animation: none; } }
 
 .crosshair { position: absolute; z-index: 3; top: 50%; left: 50%; width: 18px; height: 18px; margin: -9px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .crosshair.is-visible { opacity: .8; }
@@ -527,6 +542,7 @@ button { font: inherit; }
   .icon-button small { display: none; }
   .mission-peek { top: 82px; left: 14px; right: auto; bottom: auto; width: min(220px, calc(50vw - 24px)); }
   .mini-map-wrap { top: 82px; right: 14px; width: 145px; height: 145px; }
+  .fugitive-alert { top: 238px; left: 14px; }
   .panel { right: 12px; }
 }
 @media (max-width: 680px) {
@@ -581,6 +597,7 @@ button { font: inherit; }
   .mission-peek { top: 82px; left: 10px; width: min(170px, calc(50vw - 22px)); padding: 7px; }
   .mission-clock strong { font-size: 16px; }
   .mini-map-wrap { top: 82px; right: 10px; width: min(124px, 38vw); height: min(124px, 38vw); padding: 5px; }
+  .fugitive-alert { top: 215px; left: 10px; width: calc(100vw - 20px); padding: 9px 10px; }
   .mini-map-wrap.is-expanded { width: min(90vw, 84vh, 900px); max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); padding: 10px; border-radius: 12px; }
   .mini-map-wrap.is-expanded .map-heading { margin-bottom: 8px; }
   .map-heading { top: 9px; right: 9px; left: 9px; font-size: 7px; }

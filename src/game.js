@@ -37,6 +37,17 @@ const WORLD = {
   parkingWidth: 26,
   parkingDepth: 24,
 };
+const FRONT_GATE_PIER_X = 10.5;
+const FRONT_GATE_PIER_WIDTH = 1.6;
+const FRONT_GATE_PIER_BASE_WIDTH_EXTRA = 0.22;
+const FRONT_GATE_PIER_DEPTH = 1.25;
+const FRONT_GATE_PIER_BASE_DEPTH_EXTRA = 0.23;
+const CONCRETE_APRON_WIDTH =
+  FRONT_GATE_PIER_X * 2 + FRONT_GATE_PIER_WIDTH + FRONT_GATE_PIER_BASE_WIDTH_EXTRA;
+const CONCRETE_APRON_DEPTH = 16;
+const CONCRETE_APRON_SURFACE_Y = -0.033;
+const CONCRETE_APRON_GATE_EDGE_Z = WORLD.entryGateZ + (FRONT_GATE_PIER_DEPTH + FRONT_GATE_PIER_BASE_DEPTH_EXTRA) / 2;
+const CONCRETE_APRON_CENTER_Z = CONCRETE_APRON_GATE_EDGE_Z + CONCRETE_APRON_DEPTH / 2;
 const EXIT_QUEUE_SPACING = 2.2;
 const PARKING_COLUMNS = 7;
 const PARKING_ROWS = 3;
@@ -45,6 +56,7 @@ const PARKING_ROW_SPACING = 6.8;
 const PARKING_COLUMN_CLEARANCE = 0.5;
 const MAX_ACTIVE_STUDENTS = 18;
 const MAX_WAITING_STUDENTS = 5;
+const MAX_PARKING_FULL_NOTICES = 3;
 const ENTRY_QUEUE_SPACING = 2.3;
 const STUDENT_SPAWN_INTERVAL = 2;
 const STUDENT_WALKWAY_POINTS = [{ x: 0, z: 23 }];
@@ -55,7 +67,21 @@ const GUARD_OFFICE_DEPTH = 2.8;
 const GATE_PIER_HEIGHT = 7.9;
 const CAMPUS_NAME_WALL_X = -17.4;
 const CAMPUS_NAME_WALL_WIDTH = 12.2;
-const MAP_BOUNDS = { minX: -55, maxX: 55, minZ: -42, maxZ: 102 };
+const CAMPUS_BOUNDS = { minX: -55, maxX: 55, minZ: -42, maxZ: 102 };
+const MAP_BOUNDS = { ...CAMPUS_BOUNDS, maxX: 112 };
+const FUGITIVE_ESCAPE_ROUTE = [
+  { x: 4, z: -24 },
+  { x: 28, z: -24 },
+  { x: 51, z: -24 },
+  { x: 60, z: -24 },
+  { x: 64, z: -17 },
+  { x: 70, z: -8 },
+  { x: 78, z: -1 },
+  { x: 88, z: 7 },
+  { x: 98, z: 12 },
+  { x: 105, z: 7 },
+  { x: 108, z: -1 },
+];
 const PLAYER_HEIGHT = 1.85;
 const MAX_JUMPABLE_OBSTACLE_HEIGHT = 0.85;
 const MAX_JUMPABLE_OBSTACLE_WIDTH = 1.45;
@@ -143,6 +169,7 @@ const missions = [
   { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên hợp lệ ở làn vào và cho phép vào trường.", target: 3, rewardXP: 70, rewardMoney: 180 },
   { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đến gần xe đã gửi và căn xe ngay ngắn vào vạch đỗ.", target: 2, rewardXP: 65, rewardMoney: 160 },
   { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng trước 21:00; sau đó sinh viên tự ra về.", target: 2, rewardXP: 90, rewardMoney: 220 },
+  { id: "fugitive", icon: "!", name: "Ngăn chặn sinh viên trốn học", description: "Đuổi theo và bắt sinh viên bỏ trốn khỏi khuôn viên.", target: 1, rewardXP: 120, rewardMoney: 300 },
   { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
 ];
 
@@ -150,6 +177,7 @@ const achievements = [
   { id: "check", icon: "▣", name: "Người gác cổng tận tâm", description: "Kiểm tra thẻ sinh viên hợp lệ tại cổng vào.", unit: "lượt", thresholds: [10, 50, 100], title: "Mắt Cổng Tinh Anh" },
   { id: "park", icon: "⌖", name: "Nhà xe ngăn nắp", description: "Hướng dẫn và xếp xe đúng ô, thẳng hàng.", unit: "xe", thresholds: [10, 50, 100], title: "Bậc Thầy Nhà Xe" },
   { id: "exit", icon: "↗", name: "Tan học an toàn", description: "Hỗ trợ sinh viên lấy xe và ra về đúng quy trình.", unit: "lượt", thresholds: [10, 50, 100], title: "Người Dẫn Lối An Toàn" },
+  { id: "fugitive", icon: "!", name: "Tuần tra truy bắt", description: "Ngăn sinh viên trốn học và bảo vệ an ninh khuôn viên.", unit: "lượt", thresholds: [5, 20, 50], title: "Khắc Tinh Trốn Học" },
   { id: "staff", icon: "♙", name: "Đồng đội sát cánh", description: "Tuyển thêm nhân viên bảo vệ cho ca trực.", unit: "nhân viên", thresholds: [1, 3, 5], title: "Chỉ Huy Ca Trực" },
   { id: "level", icon: "↑", name: "Vững bước nghề nghiệp", description: "Phát triển cấp độ trong sự nghiệp bảo vệ.", unit: "cấp", thresholds: [10, 50, 100], title: "Huyền Thoại Bảo Vệ" },
   { id: "days", icon: "◷", name: "Bền bỉ với mái trường", description: "Sống và làm việc qua những ngày trực tại trường.", unit: "ngày", thresholds: [7, 30, 100], title: "Người Giữ Nhịp Khuôn Viên" },
@@ -161,8 +189,11 @@ const defaultSave = {
   money: 360,
   gameDay: 1,
   gameMinutes: 7 * 60 + 30,
-  counts: { check: 0, park: 0, exit: 0, staff: 0 },
-  achievementStats: { check: 0, park: 0, exit: 0, staff: 0 },
+  counts: { check: 0, park: 0, exit: 0, fugitive: 0, staff: 0 },
+  achievementStats: { check: 0, park: 0, exit: 0, fugitive: 0, staff: 0 },
+  fugitiveDailyTarget: 0,
+  fugitivesSpawnedToday: 0,
+  fugitivePending: false,
   equippedTitle: "",
   completed: {},
   owned: ["hat-security", "jacket-uniform", "pants-uniform", "shoes-black"],
@@ -485,6 +516,9 @@ function readSave() {
     const level = Math.max(1, toSaveInteger(loaded.level, defaultSave.level));
     const xp = Math.min(toSaveInteger(loaded.xp), xpForNextLevel(level) - 1);
     const gameDay = Math.max(1, toSaveInteger(loaded.gameDay, defaultSave.gameDay));
+    const fugitiveDailyTarget = Math.min(2, toSaveInteger(loaded.fugitiveDailyTarget));
+    const fugitivesSpawnedToday = Math.min(fugitiveDailyTarget, toSaveInteger(loaded.fugitivesSpawnedToday));
+    const fugitivePending = loaded.fugitivePending === true && fugitivesSpawnedToday > 0;
     const gameMinutes = Number.isSafeInteger(loaded.gameMinutes)
       && loaded.gameMinutes >= 0
       && loaded.gameMinutes < GAME_MINUTES_PER_DAY
@@ -535,6 +569,9 @@ function readSave() {
       gameMinutes,
       counts,
       achievementStats,
+      fugitiveDailyTarget,
+      fugitivesSpawnedToday,
+      fugitivePending,
       equippedTitle: unlockedTitleIds.includes(loaded.equippedTitle) ? loaded.equippedTitle : "",
       completed,
       owned,
@@ -588,6 +625,7 @@ let shiftElapsed = 0;
 let gameMinuteAccumulator = 0;
 let sleepTimer = 0;
 let spawnTimer = STUDENT_SPAWN_INTERVAL;
+let fugitiveSpawnTimer = 20;
 let staffTimer = 0;
 let mapTimer = 0;
 let yaw = 0;
@@ -596,6 +634,7 @@ let jumpVelocity = 0;
 let nextStudentId = 1;
 let nextBikeSlot = 0;
 let nextExitQueueOrder = 0;
+let parkingFullNoticeCount = 0;
 let assetWarningCount = 0;
 const pressedKeys = new Set();
 const capturedKeyCodes = new Set();
@@ -822,6 +861,11 @@ function beginShift() {
   running = true;
   syncBackgroundMusic();
   showGameHud();
+  if (!save.fugitiveDailyTarget) {
+    save.fugitiveDailyTarget = 1 + Math.floor(Math.random() * 2);
+    fugitiveSpawnTimer = 14 + Math.random() * 12;
+    saveProgress();
+  }
   spawnTimer = nextStudentSpawnDelay();
   spawnStudent();
   renderer.domElement.focus();
@@ -943,6 +987,11 @@ function missionResetCountdownMarkup() {
 function resetDailyMissions() {
   save.counts = Object.fromEntries(missions.map((mission) => [mission.id, 0]));
   save.completed = Object.fromEntries(missions.map((mission) => [mission.id, false]));
+  for (const student of students.filter((actor) => actor.state === "fleeing")) finishActor(student);
+  save.fugitiveDailyTarget = 1 + Math.floor(Math.random() * 2);
+  save.fugitivesSpawnedToday = 0;
+  save.fugitivePending = false;
+  fugitiveSpawnTimer = 18 + Math.random() * 14;
   renderMissionPeek();
 }
 
@@ -1889,12 +1938,12 @@ function buildStonePerimeter() {
     iron: makeMaterial(0x4a534e, 0.48, 0.44),
   };
   const sideStart = -21;
-  const sideEnd = MAP_BOUNDS.maxZ;
-  buildStoneFenceRun("x", sideStart, MAP_BOUNDS.minX, CAMPUS_NAME_WALL_X - CAMPUS_NAME_WALL_WIDTH / 2, materials);
-  buildStoneFenceRun("x", sideStart, 15, MAP_BOUNDS.maxX, materials, { skipStartPier: true });
-  buildStoneFenceRun("z", MAP_BOUNDS.minX, sideStart, sideEnd, materials);
-  buildStoneFenceRun("z", MAP_BOUNDS.maxX, sideStart, sideEnd, materials);
-  buildStoneFenceRun("x", sideEnd, MAP_BOUNDS.minX, MAP_BOUNDS.maxX, materials);
+  const sideEnd = CAMPUS_BOUNDS.maxZ;
+  buildStoneFenceRun("x", sideStart, CAMPUS_BOUNDS.minX, CAMPUS_NAME_WALL_X - CAMPUS_NAME_WALL_WIDTH / 2, materials);
+  buildStoneFenceRun("x", sideStart, 15, CAMPUS_BOUNDS.maxX, materials, { skipStartPier: true });
+  buildStoneFenceRun("z", CAMPUS_BOUNDS.minX, sideStart, sideEnd, materials);
+  buildStoneFenceRun("z", CAMPUS_BOUNDS.maxX, sideStart, sideEnd, materials);
+  buildStoneFenceRun("x", sideEnd, CAMPUS_BOUNDS.minX, CAMPUS_BOUNDS.maxX, materials);
   makeBox(scene, 0.72, 1.76, 0.72, materials.pier, [15, 0.88, sideStart], true, true);
   makeBox(scene, 0.9, 0.14, 0.9, materials.cap, [15, 1.79, sideStart], false);
 }
@@ -2019,6 +2068,77 @@ function createNightGlowTexture() {
   return nightGlowTexture;
 }
 
+function buildEscapeZone() {
+  const grass = new THREE.MeshStandardMaterial({
+    color: 0x77836d,
+    roughness: 0.98,
+  });
+  const field = new THREE.Mesh(new THREE.PlaneGeometry(58, 88), grass);
+  field.rotation.x = -Math.PI / 2;
+  field.position.set(85.5, -0.035, 10);
+  field.receiveShadow = true;
+  scene.add(field);
+
+  const pathMaterial = makeMaterial(0x827f72, 0.98);
+  for (let index = 0; index < FUGITIVE_ESCAPE_ROUTE.length - 1; index += 1) {
+    const from = FUGITIVE_ESCAPE_ROUTE[index];
+    const to = FUGITIVE_ESCAPE_ROUTE[index + 1];
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const path = makeBox(
+      scene,
+      4.8,
+      0.075,
+      Math.hypot(dx, dz) + 1.4,
+      pathMaterial,
+      [(from.x + to.x) / 2, 0.012, (from.z + to.z) / 2],
+      false,
+    );
+    path.rotation.y = Math.atan2(dx, dz);
+  }
+
+  const hillGeometry = new THREE.IcosahedronGeometry(1, 1);
+  [
+    { x: 67, z: 40, scale: [7, 2.2, 9], color: 0x64745b },
+    { x: 87, z: 39, scale: [10, 2.6, 8], color: 0x758267 },
+    { x: 107, z: 38, scale: [7, 1.8, 10], color: 0x596d55 },
+    { x: 65, z: 8, scale: [5, 1.5, 6], color: 0x7e876c },
+    { x: 108, z: -26, scale: [8, 2, 7], color: 0x65745c },
+  ].forEach(({ x, z, scale, color }) => {
+    const hill = new THREE.Mesh(hillGeometry, makeMaterial(color, 1));
+    hill.position.set(x, scale[1] * 0.42, z);
+    hill.scale.set(scale[0], scale[1], scale[2]);
+    hill.castShadow = true;
+    hill.receiveShadow = true;
+    scene.add(hill);
+    addPlayerCircleCollider(x, z, Math.min(scale[0], scale[2]) * 0.72, scale[1] * 1.8);
+  });
+
+  [
+    [66, 27, 1.05],
+    [78, 35, 1.15],
+    [91, 30, 0.9],
+    [106, 28, 1.12],
+    [110, 17, 0.82],
+    [64, 18, 0.82],
+    [72, -20, 1.1],
+    [88, -24, 1.2],
+    [103, -19, 0.95],
+  ].forEach(([x, z, scale]) => createTree(x, z, scale));
+
+  const trailMarker = makeMaterial(0x6a705e, 0.92);
+  makeBox(scene, 0.24, 2.4, 0.24, trailMarker, [58, 1.2, 15], true);
+  makeBox(scene, 0.24, 2.4, 0.24, trailMarker, [63, 1.2, 15], true);
+  const signTexture = makeSignTexture(["ĐƯỜNG TUẦN TRA", "KHU VỰC PHÍA ĐÔNG"], "#36473b", "#f0e7ce");
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.2, 1.2),
+    new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.9 }),
+  );
+  sign.position.set(60.5, 2.15, 15);
+  sign.rotation.y = Math.PI / 2;
+  scene.add(sign);
+}
+
 function buildCampus() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9bbcc3);
@@ -2116,18 +2236,39 @@ function buildCampus() {
     map: concreteTexture,
     roughness: 0.98,
   });
-  const concreteApron = new THREE.Mesh(new THREE.PlaneGeometry(62, 16), concreteMaterial);
+  const concreteApron = new THREE.Mesh(
+    new THREE.PlaneGeometry(CONCRETE_APRON_WIDTH, CONCRETE_APRON_DEPTH),
+    concreteMaterial,
+  );
   concreteApron.rotation.x = -Math.PI / 2;
-  concreteApron.position.set(0, 0.002, -9);
+  concreteApron.position.set(0, CONCRETE_APRON_SURFACE_Y, CONCRETE_APRON_CENTER_Z);
   concreteApron.receiveShadow = true;
   scene.add(concreteApron);
 
   const expansionJoint = makeMaterial(0x5c605c, 0.98);
-  for (let x = -24; x <= 24; x += 8) {
-    makeBox(scene, 0.035, 0.008, 15.8, expansionJoint, [x, 0.008, -9], false);
+  const expansionJointY = CONCRETE_APRON_SURFACE_Y + 0.0015;
+  const outerJointX = Math.floor((CONCRETE_APRON_WIDTH / 2) / 8) * 8;
+  for (let x = -outerJointX; x <= outerJointX; x += 8) {
+    makeBox(
+      scene,
+      0.035,
+      0.003,
+      CONCRETE_APRON_DEPTH - 0.2,
+      expansionJoint,
+      [x, expansionJointY, CONCRETE_APRON_CENTER_Z],
+      false,
+    );
   }
-  for (let z = -15; z <= -3; z += 4) {
-    makeBox(scene, 61.8, 0.008, 0.035, expansionJoint, [0, 0.008, z], false);
+  for (let offset = -6; offset <= 6; offset += 4) {
+    makeBox(
+      scene,
+      CONCRETE_APRON_WIDTH - 0.2,
+      0.003,
+      0.035,
+      expansionJoint,
+      [0, expansionJointY, CONCRETE_APRON_CENTER_Z + offset],
+      false,
+    );
   }
 
   buildRoadMarkings();
@@ -2139,6 +2280,7 @@ function buildCampus() {
   buildParkingShelter();
   buildLandscaping();
   buildCampusDetails();
+  buildEscapeZone();
   updateWorldLighting(save.gameMinutes);
 }
 
@@ -2152,8 +2294,9 @@ function buildRoadMarkings() {
   // The two lanes are labeled on the approach and inside the campus.
   const entryStripe = makeMaterial(0x6d9d65, 0.8);
   const exitStripe = makeMaterial(0xb77b5c, 0.8);
-  makeBox(scene, 3.4, 0.004, 0.3, entryStripe, [WORLD.entryLaneX, -0.0325, WORLD.entryGateZ], false);
-  makeBox(scene, 3.4, 0.004, 0.3, exitStripe, [WORLD.exitLaneX, -0.0325, WORLD.entryGateZ], false);
+  const stripeY = CONCRETE_APRON_SURFACE_Y + 0.0045;
+  makeBox(scene, 3.4, 0.004, 0.3, entryStripe, [WORLD.entryLaneX, stripeY, WORLD.entryGateZ], false);
+  makeBox(scene, 3.4, 0.004, 0.3, exitStripe, [WORLD.exitLaneX, stripeY, WORLD.entryGateZ], false);
 }
 
 function buildFrontGate() {
@@ -2162,16 +2305,32 @@ function buildFrontGate() {
   const gold = makeMaterial(0xc8a76a, 0.5, 0.55);
   const wall = makeMaterial(0x9b947f, 0.94);
   const cap = makeMaterial(0xd0c3a4, 0.82);
-  const pierWidth = 1.6;
+  const pierWidth = FRONT_GATE_PIER_WIDTH;
   const pierHeight = GATE_PIER_HEIGHT;
-  const pierDepth = 1.25;
-  const pierX = 10.5;
+  const pierDepth = FRONT_GATE_PIER_DEPTH;
+  const pierX = FRONT_GATE_PIER_X;
   const gateWidth = pierX * 2 + pierWidth;
   for (const x of [-pierX, pierX]) {
     makeBox(scene, pierWidth, pierHeight, pierDepth, stone, [x, pierHeight / 2, WORLD.entryGateZ], true, true);
-    makeBox(scene, pierWidth + 0.22, 0.32, pierDepth + 0.23, gold, [x, 0.16, WORLD.entryGateZ], false);
-    makeBox(scene, pierWidth + 0.22, 0.2, pierDepth + 0.23, gold, [x, pierHeight - 0.1, WORLD.entryGateZ], false);
-    makeBox(scene, pierWidth + 0.32, 0.22, pierDepth + 0.33, stone, [x, pierHeight + 0.08, WORLD.entryGateZ], false);
+    makeBox(
+      scene,
+      pierWidth + FRONT_GATE_PIER_BASE_WIDTH_EXTRA,
+      0.32,
+      pierDepth + FRONT_GATE_PIER_BASE_DEPTH_EXTRA,
+      gold,
+      [x, 0.16, WORLD.entryGateZ],
+      false,
+    );
+    makeBox(
+      scene,
+      pierWidth + FRONT_GATE_PIER_BASE_WIDTH_EXTRA,
+      0.2,
+      pierDepth + FRONT_GATE_PIER_BASE_DEPTH_EXTRA,
+      gold,
+      [x, pierHeight - 0.1, WORLD.entryGateZ],
+      false,
+    );
+    makeBox(scene, pierWidth + 0.32, 0.22, pierDepth + FRONT_GATE_PIER_BASE_DEPTH_EXTRA + 0.1, stone, [x, pierHeight + 0.08, WORLD.entryGateZ], false);
     makeBox(scene, 0.1, pierHeight - 0.8, 0.06, gold, [x, pierHeight / 2, WORLD.entryGateZ - 0.66], false);
   }
 
@@ -2616,7 +2775,7 @@ function buildSchoolBuilding() {
     const dimensions = bounds.getSize(new THREE.Vector3());
     const scale = Math.min(
       0.82,
-      (MAP_BOUNDS.maxX - MAP_BOUNDS.minX - 12) / dimensions.x,
+      (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX - 12) / dimensions.x,
       90 / dimensions.z,
     );
     const entranceCenter = entranceBounds.getCenter(new THREE.Vector3());
@@ -3449,7 +3608,7 @@ function routeActor(actor, delta) {
     actor.routeIndex += 1;
     return actor.routeIndex >= actor.route.length;
   }
-  const speed = actor.state === "arriving" || actor.state === "leaving" ? 2.45 : 2.8;
+  const speed = actor.state === "fleeing" ? 3.35 : actor.state === "arriving" || actor.state === "leaving" ? 2.45 : 2.8;
   const step = Math.min(distance, speed * delta);
   const stepX = (dx / distance) * step;
   const stepZ = (dz / distance) * step;
@@ -3666,6 +3825,7 @@ function startStudentDeparture(automatic = false, skipExitCardCheck = false) {
       ], "toExit");
     }
   });
+  if (departing.some((student) => !student.parkingReserved)) parkingFullNoticeCount = 0;
   advanceExitQueue();
   showToast(skipExitCardCheck
     ? `Đã 21:00 · ${departing.length + alreadyDeparting.length} sinh viên tự ra về, không cần soát vé.`
@@ -3683,6 +3843,10 @@ function redirectPendingEntriesAfterClass() {
 }
 
 function finishActor(actor) {
+  if (actor.fugitiveMarker) {
+    actor.fugitiveMarker.removeFromParent();
+    disposeObjectResources(actor.fugitiveMarker);
+  }
   scene.remove(actor.root);
   actor.bike.removeFromParent();
   if (!actor.bike.userData.sharedTemplateKey) disposeObjectResources(actor.bike);
@@ -3736,6 +3900,14 @@ function updateActors(delta) {
         actor.state = "waitingExit";
         actor.visual.setMotion("idle");
       }
+    } else if (actor.state === "fleeing") {
+      if (routeActor(actor, delta)) {
+        finishActor(actor);
+        save.fugitivePending = false;
+        saveProgress();
+        fugitiveSpawnTimer = 15 + Math.random() * 12;
+        showToast("Sinh viên đã chạy khỏi khu vực tuần tra. Hãy chuẩn bị truy đuổi mục tiêu tiếp theo.", "warn");
+      }
     } else if (actor.state === "leaving" || actor.state === "rejected") {
       if (routeActor(actor, delta)) {
         const exitedThroughGate = actor.state === "leaving";
@@ -3757,8 +3929,77 @@ function updateActors(delta) {
     } else if (actor.state === "inClass") {
       actor.waitTime += delta;
     }
+    if (actor.fugitiveMarker) {
+      actor.fugitiveMarker.children[0].scale.setScalar(1 + Math.sin(shiftElapsed * 7) * 0.1);
+    }
     actor.visual.update(delta);
   }
+}
+
+function startFugitiveEscape(actor) {
+  if (actor.state !== "inClass") return;
+  const classroom = actor.classroomRoute || classroomRoutes[0];
+  const classroomExit = classroom.navigationPoints
+    ? [...classroom.navigationPoints].reverse()
+    : [classroom.interior, { ...classroom.doorway, arrivalRadius: 0.55 }, classroom.approach, ...STUDENT_WALKWAY_POINTS];
+  const route = [
+    ...classroomExit,
+    { x: 0, z: -16 },
+    ...FUGITIVE_ESCAPE_ROUTE,
+  ];
+  actor.root.visible = true;
+  actor.visual.root.visible = true;
+  actor.visual.setMotion("run");
+  setRoute(actor, route, "fleeing");
+  actor.visual.setMotion("run");
+  actor.fugitiveMarker = new THREE.Group();
+  actor.fugitiveMarker.position.set(0.63, 2.85, 0);
+  const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xe8564f, toneMapped: false });
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.045, 8, 24), markerMaterial);
+  halo.rotation.x = Math.PI / 2;
+  const exclamation = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.29, 0.07), markerMaterial);
+  exclamation.position.y = 0.37;
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), markerMaterial);
+  dot.position.y = 0.18;
+  actor.fugitiveMarker.add(halo, exclamation, dot);
+  actor.root.add(actor.fugitiveMarker);
+  actor.waitTime = 0;
+  if (!save.fugitivePending) save.fugitivesSpawnedToday += 1;
+  save.fugitivePending = true;
+  saveProgress();
+  showToast(`CẢNH BÁO · ${actor.name} bỏ trốn khỏi lớp! Đuổi theo và nhấn E khi áp sát.`, "warn");
+}
+
+function updateFugitiveSystem(delta) {
+  const alert = $("#fugitive-alert");
+  const fugitive = students.find((actor) => actor.state === "fleeing");
+  if (fugitive) {
+    const distance = Math.hypot(
+      fugitive.root.position.x - player.position.x,
+      fugitive.root.position.z - player.position.z,
+    );
+    if (alert.hidden) {
+      alert.hidden = false;
+    }
+    $("#fugitive-alert-distance").textContent = `${Math.round(distance)} m`;
+    return;
+  }
+
+  alert.hidden = true;
+  if (!running
+    || sleeping
+    || (!save.fugitivePending && save.fugitivesSpawnedToday >= save.fugitiveDailyTarget)
+    || !isStudentEntryWindow(save.gameMinutes)) return;
+  const candidates = students.filter((actor) => actor.state === "inClass");
+  if (!candidates.length) return;
+  if (save.fugitivePending) {
+    startFugitiveEscape(candidates[Math.floor(Math.random() * candidates.length)]);
+    return;
+  }
+  fugitiveSpawnTimer -= delta;
+  if (fugitiveSpawnTimer > 0) return;
+  const target = candidates[Math.floor(Math.random() * candidates.length)];
+  startFugitiveEscape(target);
 }
 
 function updateEmployees(delta) {
@@ -3812,7 +4053,10 @@ function rejectStudentForFullParking(student) {
   student.parkingReserved = false;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
   advanceEntryQueue();
-  showToast("Nhà xe đã kín chỗ · sinh viên được hướng dẫn tự rời trường.", "warn");
+  if (parkingFullNoticeCount < MAX_PARKING_FULL_NOTICES) {
+    parkingFullNoticeCount += 1;
+    showToast(`Nhà xe đã kín chỗ · sinh viên được hướng dẫn tự rời trường. (${parkingFullNoticeCount}/${MAX_PARKING_FULL_NOTICES})`, "warn");
+  }
 }
 
 /* Khi sinh viên phía trước được xử lý, các sinh viên phía sau tự động tiến lên */
@@ -3879,6 +4123,7 @@ function collectStudentBike(student) {
   student.bikeNeedsAlignment = false;
   student.parkingReserved = false;
   student.slot = null;
+  parkingFullNoticeCount = 0;
   student.root.position.copy(student.bikeParkingPosition);
   student.root.rotation.set(0, 0, 0);
   student.bike.removeFromParent();
@@ -3962,6 +4207,14 @@ function getNearbyTarget() {
   let nearest = null;
   let nearestDistance = Infinity;
   let nearestKind = "";
+  const fugitive = students.find((actor) => actor.state === "fleeing");
+  if (fugitive) {
+    const distance = Math.hypot(
+      fugitive.root.position.x - player.position.x,
+      fugitive.root.position.z - player.position.z,
+    );
+    if (distance < 3.9) return { actor: fugitive, distance, kind: "fugitive" };
+  }
   const exitQueueFront = getExitQueueFront();
   for (const student of students) {
     const isParkingBike = student.bikeNeedsAlignment && student.bike.parent === scene;
@@ -4119,19 +4372,24 @@ function updateInteractionUI() {
   const { actor, distance, kind } = target;
   const action = kind === "bike"
     ? "xếp xe vào đúng ô"
-    : kind === "entry" ? "kiểm tra thẻ sinh viên" : "xác nhận thẻ ra cổng";
+    : kind === "fugitive" ? "bắt sinh viên đang bỏ trốn"
+      : kind === "entry" ? "kiểm tra thẻ sinh viên" : "xác nhận thẻ ra cổng";
   const type = kind === "bike"
     ? "NHÀ XE · XE CHỜ XẾP"
-    : kind === "entry" ? "SINH VIÊN · LÀN VÀO" : "SINH VIÊN · LÀN RA";
-  const actionLabel = kind === "bike" ? "XẾP XE" : kind === "entry" ? "SOÁT VÀO" : "SOÁT RA";
-  $("#target-avatar").textContent = kind === "bike" ? "XE" : "SV";
+    : kind === "fugitive" ? "CẢNH BÁO · SINH VIÊN BỎ TRỐN"
+      : kind === "entry" ? "SINH VIÊN · LÀN VÀO" : "SINH VIÊN · LÀN RA";
+  const actionLabel = kind === "bike" ? "XẾP XE"
+    : kind === "fugitive" ? "BẮT NGAY"
+      : kind === "entry" ? "SOÁT VÀO" : "SOÁT RA";
+  $("#target-avatar").textContent = kind === "bike" ? "XE" : kind === "fugitive" ? "!" : "SV";
   prompt.innerHTML = `<kbd>${getKeyBindingLabel("interact")}</kbd> ${action}`;
   prompt.classList.add("is-visible");
   $("#target-type").textContent = type;
   $("#target-name").textContent = kind === "bike" ? `Xe của ${actor.name}` : actor.name;
   $("#target-id").textContent = kind === "bike"
     ? "Căn xe vào giữa ô, thẳng theo vạch"
-    : actor.card ? `Mã thẻ: ${actor.card}` : "Sinh viên đang chờ";
+    : kind === "fugitive" ? "Nhấn tương tác để ngăn sinh viên chạy thoát"
+      : actor.card ? `Mã thẻ: ${actor.card}` : "Sinh viên đang chờ";
   $("#target-distance").textContent = `${distance.toFixed(1)}m`;
   actionButton.textContent = actionLabel;
   actionButton.hidden = false;
@@ -4161,6 +4419,14 @@ function interact() {
   }
   const { actor, kind } = target;
   if (kind === "bike") alignParkedBike(actor);
+  else if (kind === "fugitive") {
+    recordMission("fugitive");
+    finishActor(actor);
+    save.fugitivePending = false;
+    saveProgress();
+    fugitiveSpawnTimer = 15 + Math.random() * 12;
+    award(65, 150, `Đã bắt ${actor.name}.`);
+  }
   else if (kind === "entry") inspectStudent(actor, false);
   else if (kind === "exit") checkExit(actor);
 }
@@ -4662,22 +4928,37 @@ function drawMinimap() {
     context.fillRect(topLeft.x, topLeft.y, rectWidth * scale, rectDepth * scale);
   };
 
-  drawWorldRect(
-    0,
-    (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) / 2,
-    MAP_BOUNDS.maxX - MAP_BOUNDS.minX,
-    MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ,
-    "#3e4745",
-  );
-  drawWorldRect(0, (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) / 2, 25, MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ, "#59615d");
+  drawWorldRect(0, (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) / 2, MAP_BOUNDS.maxX - MAP_BOUNDS.minX, MAP_BOUNDS.maxZ - MAP_BOUNDS.minZ, "#455646");
+  drawWorldRect(0, (CAMPUS_BOUNDS.minZ + CAMPUS_BOUNDS.maxZ) / 2, CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX, CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ, "#3e4745");
+  drawWorldRect(83.5, 10, 58, 88, "#74856a");
+  drawWorldRect(0, (CAMPUS_BOUNDS.minZ + CAMPUS_BOUNDS.maxZ) / 2, 25, CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ, "#59615d");
   drawWorldRect(-31.2, 38, 14, 58, "#77796f");
   drawWorldRect(31.2, 38, 14, 58, "#77796f");
   drawWorldRect(0, 78.5, 50.8, 24, "#77796f");
   drawWorldRect(WORLD.parkingX, WORLD.parkingZ, WORLD.parkingWidth, WORLD.parkingDepth, "#827c65");
-  const campusTop = toMap(MAP_BOUNDS.minX, MAP_BOUNDS.maxZ);
+  const campusTop = toMap(CAMPUS_BOUNDS.minX, CAMPUS_BOUNDS.maxZ);
   context.strokeStyle = "rgba(216,207,172,.72)";
   context.lineWidth = 2;
-  context.strokeRect(campusTop.x, campusTop.y, worldWidth * scale, worldDepth * scale);
+  context.strokeRect(
+    campusTop.x,
+    campusTop.y,
+    (CAMPUS_BOUNDS.maxX - CAMPUS_BOUNDS.minX) * scale,
+    (CAMPUS_BOUNDS.maxZ - CAMPUS_BOUNDS.minZ) * scale,
+  );
+  context.strokeStyle = "rgba(210,198,160,.8)";
+  context.lineWidth = Math.max(2, 4.8 * scale);
+  context.lineCap = "round";
+  context.beginPath();
+  FUGITIVE_ESCAPE_ROUTE.forEach((point, index) => {
+    const mapped = toMap(point.x, point.z);
+    if (index === 0) context.moveTo(mapped.x, mapped.y);
+    else context.lineTo(mapped.x, mapped.y);
+  });
+  context.stroke();
+  context.fillStyle = "#d4dfc3";
+  context.font = "600 8px 'DM Mono', monospace";
+  const trailLabel = toMap(84, 19);
+  context.fillText("ĐƯỜNG TUẦN TRA", trailLabel.x - 31, trailLabel.y);
   context.strokeStyle = "#d6c477";
   context.lineWidth = 1;
   for (const { x, z } of getParkingSlotPositions()) {
@@ -4701,7 +4982,7 @@ function drawMinimap() {
   context.fillText("RA", exitLabel.x - 5, exitLabel.y - 6);
   for (const student of students) {
     const point = toMap(student.root.position.x, student.root.position.z);
-    context.fillStyle = student.state === "waitingExit" ? "#e5a56e" : "#f2cb72";
+    context.fillStyle = student.state === "fleeing" ? "#fa5149" : student.state === "waitingExit" ? "#e5a56e" : "#f2cb72";
     context.beginPath();
     context.arc(point.x, point.y, 3, 0, Math.PI * 2);
     context.fill();
@@ -4873,6 +5154,7 @@ function animate() {
       updatePlayer(delta);
       updateOfficeDoor(delta);
       updateActors(delta);
+      updateFugitiveSystem(delta);
       updateEmployees(delta);
       if (isStudentEntryWindow(save.gameMinutes)) {
         spawnTimer -= delta;
