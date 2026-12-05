@@ -913,6 +913,12 @@ function renderMissionPeek() {
   progress.textContent = `${completed} / ${missions.length} HOÀN THÀNH`;
 }
 
+function resetDailyMissions() {
+  save.counts = Object.fromEntries(missions.map((mission) => [mission.id, 0]));
+  save.completed = Object.fromEntries(missions.map((mission) => [mission.id, false]));
+  renderMissionPeek();
+}
+
 function renderShop() {
   const gear = shopItems.map((item) => {
     const owned = save.owned.includes(item.id);
@@ -4776,10 +4782,12 @@ function advanceGameTime(realDelta) {
     save.gameMinutes = (save.gameMinutes + 1) % GAME_MINUTES_PER_DAY;
     if (save.gameMinutes === 0) {
       save.gameDay += 1;
+      resetDailyMissions();
       crossedDay = true;
       const daysLived = $("#profile-days-lived");
       if (daysLived) daysLived.textContent = String(save.gameDay);
-      if (currentPanel === "achievements" || currentPanel === "profile") renderPanel(currentPanel);
+      if (currentPanel) renderPanel(currentPanel);
+      showToast(`NGÀY ${save.gameDay} BẮT ĐẦU · NHIỆM VỤ ĐÃ ĐƯỢC LÀM MỚI.`);
     }
     if (isClassDismissalTime(save.gameMinutes)) {
       startStudentDeparture(true);
