@@ -1048,22 +1048,25 @@ function renderPanel(kind) {
     achievements: ["SỔ THÀNH TÍCH", "Thành tích"],
     settings: ["TÙY CHỈNH TRÒ CHƠI", "Cài đặt"],
     profile: ["THÔNG TIN CÁ NHÂN", "Hồ sơ nhân vật"],
+    guide: ["SỔ TAY CA TRỰC", "Hướng dẫn thao tác"],
   };
   const selected = titles[kind] || titles.missions;
   $("#panel-eyebrow").textContent = selected[0];
   $("#panel-title").textContent = selected[1];
   $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
-  $("#panel-tabs").hidden = ["settings", "profile", "achievements"].includes(kind);
+  $("#panel-tabs").hidden = ["settings", "profile", "achievements", "guide"].includes(kind);
   $("#panel-footer-label").textContent = kind === "settings"
     ? "CÀI ĐẶT ĐƯỢC LƯU TỰ ĐỘNG"
-    : kind === "profile" ? "HỒ SƠ ĐƯỢC LƯU TRÊN THIẾT BỊ"
-      : kind === "achievements" ? "THÀNH TÍCH CẬP NHẬT THEO TIẾN TRÌNH" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
+    : kind === "guide" ? "MỞ LẠI TRONG CÀI ĐẶT BẤT CỨ LÚC NÀO"
+      : kind === "profile" ? "HỒ SƠ ĐƯỢC LƯU TRÊN THIẾT BỊ"
+        : kind === "achievements" ? "THÀNH TÍCH CẬP NHẬT THEO TIẾN TRÌNH" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
   $("#panel-tabs").querySelectorAll("[data-panel-tab]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.panelTab === kind));
   if (kind === "shop") content.innerHTML = renderShop();
   else if (kind === "inventory") content.innerHTML = renderInventory();
   else if (kind === "achievements") content.innerHTML = renderAchievements();
   else if (kind === "profile") content.innerHTML = renderProfileSettings();
   else if (kind === "settings") renderSettings();
+  else if (kind === "guide") content.innerHTML = renderGuide();
   else content.innerHTML = `${missionResetCountdownMarkup()}${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
     <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 2 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
 }
@@ -1208,6 +1211,44 @@ function renderProfileSettings() {
   </section>`;
 }
 
+function renderGuide() {
+  const movementLabel = ["forward", "left", "back", "right"]
+    .map((id) => formatKeyCode(keyBindings[id][0]))
+    .join(" / ");
+  return `<section class="settings-keybindings">
+    <div class="keybind-intro"><strong>ĐIỀU KHIỂN</strong>
+      <p>Điều khiển nhân vật bằng bàn phím, chuột hoặc cụm phím cảm ứng trên điện thoại.</p></div>
+    <div class="shift-controls-list" style="margin-top:12px">
+      <div><kbd>${movementLabel}</kbd><span>Di chuyển</span></div>
+      <div><kbd>CHUỘT</kbd><span>Quan sát; nhấp vào cảnh để khóa chuột</span></div>
+      <div><kbd>ESC</kbd><span>Thoát khóa chuột để lấy lại con trỏ</span></div>
+      <div><kbd>V</kbd><span>Đổi góc nhìn thứ nhất / thứ ba</span></div>
+      <div><kbd>${getKeyBindingLabel("sprint")}</kbd><span>Chạy nhanh</span></div>
+      <div><kbd>${getKeyBindingLabel("jump")}</kbd><span>Nhảy</span></div>
+      <div><kbd>${getKeyBindingLabel("interact")}</kbd><span>Soát thẻ, xếp xe, bắt sinh viên và tương tác</span></div>
+      <div><kbd>${getKeyBindingLabel("missions")}</kbd><span>Mở nhiệm vụ</span></div>
+      <div><kbd>${getKeyBindingLabel("map")}</kbd><span>Mở bản đồ khuôn viên</span></div>
+      <div><kbd>${getKeyBindingLabel("shop")} / ${getKeyBindingLabel("inventory")}</kbd><span>Mở cửa hàng / tủ đồ</span></div>
+    </div>
+  </section>
+  <section class="settings-keybindings">
+    <div class="keybind-intro"><strong>QUY TRÌNH CA TRỰC</strong>
+      <p>Hoàn thành nhiệm vụ để nhận XP và tiền, lên cấp và mở thêm phần thưởng.</p></div>
+    <ol class="shift-objectives" style="margin-top:14px">
+      <li><b>01</b><span><strong>Soát thẻ vào cổng</strong><small>Đi đến gần sinh viên ở làn vào, nhấn ${getKeyBindingLabel("interact")} để xác minh thẻ.</small></span></li>
+      <li><b>02</b><span><strong>Xếp xe trong nhà xe</strong><small>Sinh viên tự dắt xe vào chỗ. Đến gần xe và nhấn ${getKeyBindingLabel("interact")} để căn xe ngay ngắn. Hàng chính có 10 chỗ; xe tiếp theo chờ bên trong và tự chuyển vào chỗ trống.</small></span></li>
+      <li><b>03</b><span><strong>Điều phối tan học</strong><small>Mở Nhiệm vụ và chọn “Bắt đầu tan học”. Sinh viên tự lấy xe; kiểm tra thẻ tại làn ra phía sau trường.</small></span></li>
+      <li><b>04</b><span><strong>Truy bắt sinh viên trốn học</strong><small>Theo cảnh báo và chấm đỏ trên bản đồ, chạy nhanh áp sát rồi nhấn ${getKeyBindingLabel("interact")} để bắt.</small></span></li>
+      <li><b>05</b><span><strong>Nâng cấp nhân vật</strong><small>Dùng tiền trong Cửa hàng để mua trang phục hoặc tuyển nhân viên; mở Tủ đồ để trang bị món đã sở hữu.</small></span></li>
+    </ol>
+  </section>
+  <article class="settings-card settings-card-danger">
+    <div class="settings-copy"><strong>Muốn chơi lại từ đầu?</strong>
+      <p>Đặt lại sẽ xóa hồ sơ, cấp độ, XP, tiền, nhiệm vụ, vật phẩm và nhân viên đã lưu trên thiết bị. Trò chơi sẽ yêu cầu xác nhận trước khi xóa.</p></div>
+    <button class="button button-danger" type="button" data-action="open-reset-confirmation">ĐẶT LẠI TIẾN TRÌNH</button>
+  </article>`;
+}
+
 function renderSettings(confirmingReset = false) {
   const content = $("#panel-content");
   if (confirmingReset) {
@@ -1223,7 +1264,14 @@ function renderSettings(confirmingReset = false) {
     return;
   }
   const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
-  content.innerHTML = `<article class="settings-card audio-setting">
+  content.innerHTML = `<article class="settings-card">
+    <div class="settings-icon">?</div>
+    <div class="settings-copy"><strong>Hướng dẫn thao tác</strong>
+      <p>Xem lại phím điều khiển, cách soát thẻ, xếp xe, tan học và xử lý sinh viên trốn học.</p>
+      <button class="keybind-reset" type="button" data-action="open-guide">MỞ SỔ TAY THAO TÁC</button>
+    </div>
+  </article>
+  <article class="settings-card audio-setting">
     <div class="settings-icon">♫</div>
     <div class="settings-copy"><strong>Nhạc nền</strong>
       <p>Bật hoặc tắt nhạc trong khi chơi. Lựa chọn được lưu tự động.</p></div>
@@ -4778,6 +4826,11 @@ function handlePanelAction(event) {
   else if (button.dataset.action === "reset-progress") renderSettings(true);
   else if (button.dataset.action === "confirm-reset-progress") resetProgress();
   else if (button.dataset.action === "cancel-reset-progress") renderSettings();
+  else if (button.dataset.action === "open-guide") openPanel("guide");
+  else if (button.dataset.action === "open-reset-confirmation") {
+    openPanel("settings");
+    renderSettings(true);
+  }
   else if (button.dataset.action === "save-profile") saveProfileSettings();
 }
 
