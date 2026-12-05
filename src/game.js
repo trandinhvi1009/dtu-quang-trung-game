@@ -45,8 +45,8 @@ const PARKING_ROW_SPACING = 6.8;
 const PARKING_COLUMN_CLEARANCE = 0.5;
 const MAX_ACTIVE_STUDENTS = 18;
 const MAX_WAITING_STUDENTS = 5;
-const STUDENT_SPAWN_INTERVAL_MIN = 5;
-const STUDENT_SPAWN_INTERVAL_MAX = 7.5;
+const ENTRY_QUEUE_SPACING = 2.3;
+const STUDENT_SPAWN_INTERVAL = 3;
 const STUDENT_WALKWAY_POINTS = [{ x: 0, z: 23 }];
 
 const GUARD_OFFICE_POSITION = { x: -14, z: -12 };
@@ -79,6 +79,7 @@ const MORNING_CLASS_START_MINUTE = 7 * 60 + 30;
 const MORNING_CLASS_END_MINUTE = 11 * 60 + 30;
 const AFTERNOON_CLASS_START_MINUTE = MORNING_CLASS_END_MINUTE;
 const AFTERNOON_CLASS_END_MINUTE = 17 * 60 + 30;
+const AUTO_STUDENT_DEPARTURE_MINUTE = 21 * 60;
 const WORLD_TIME_KEYFRAMES = [
   { minute: 0, sky: 0x101827, fog: 0x1b2533, skyLight: 0x7d8fb1, groundLight: 0x202530, ambient: 0.4, sun: 0, moon: 0.34, sunColor: 0x7188b0 },
   { minute: 300, sky: 0x283248, fog: 0x33394b, skyLight: 0x8999b7, groundLight: 0x292a32, ambient: 0.48, sun: 0, moon: 0.3, sunColor: 0x8292b4 },
@@ -141,7 +142,7 @@ const shopItems = [
 const missions = [
   { id: "check", icon: "▣", name: "Kiểm tra thẻ vào cổng", description: "Xác minh thẻ sinh viên ở làn vào, từ chối thẻ không hợp lệ.", target: 3, rewardXP: 70, rewardMoney: 180 },
   { id: "park", icon: "⌖", name: "Xếp xe đúng ô", description: "Đến gần xe đã gửi và căn xe ngay ngắn vào vạch đỗ.", target: 2, rewardXP: 65, rewardMoney: 160 },
-  { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng khi sinh viên dắt xe về.", target: 2, rewardXP: 90, rewardMoney: 220 },
+  { id: "exit", icon: "↗", name: "Điều phối tan học", description: "Kiểm tra thẻ ra cổng trước 21:00; sau đó sinh viên tự ra về.", target: 2, rewardXP: 90, rewardMoney: 220 },
   { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
 ];
 
@@ -560,7 +561,7 @@ let toastTimer = 0;
 let shiftElapsed = 0;
 let gameMinuteAccumulator = 0;
 let sleepTimer = 0;
-let spawnTimer = 2.2;
+let spawnTimer = STUDENT_SPAWN_INTERVAL;
 let staffTimer = 0;
 let mapTimer = 0;
 let yaw = 0;
@@ -933,7 +934,7 @@ function renderPanel(kind) {
   else if (kind === "inventory") content.innerHTML = renderInventory();
   else if (kind === "settings") renderSettings();
   else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
-    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
+    <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 3 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
 }
 
 function renderKeyBindingSection(section) {
@@ -1236,6 +1237,22 @@ function overlapsActorCollider(x, z, collider, radius) {
 
 function getActorCollisionRadius(actor) {
   return actor.bike.parent === actor.root ? 0.52 : 0.32;
+}
+
+function isExitLaneOccupied(actor, x, z) {
+  if (Math.abs(x - WORLD.exitLaneX) > 0.8 || z > -5.5) return false;
+  const minimumSpacing = Math.max(
+    EXIT_QUEUE_SPACING * 0.52,
+    getActorCollisionRadius(actor) * 2 + 0.15,
+  );
+  return students.some((other) => {
+    if (other === actor
+      || !["toExit", "waitingExit", "leaving"].includes(other.state)
+      || !other.root.visible
+      || Math.abs(other.root.position.x - WORLD.exitLaneX) > 0.8
+      || other.root.position.z > -5.5) return false;
+    return Math.hypot(x - other.root.position.x, z - other.root.position.z) < minimumSpacing;
+  });
 }
 
 function isActorMovementBlocked(actor, fromX, fromZ, toX, toZ, rootY = actor.root.position.y) {
@@ -3100,13 +3117,14 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
       else if (object.material) object.material.roughness = Math.max(object.material.roughness ?? 0.7, 0.45);
     }
   });
-  if (template) {
+  if (template || !isGuard) {
     const bounds = new THREE.Box3().setFromObject(model);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     bounds.getSize(size);
     bounds.getCenter(center);
-    const scale = 1.78 / Math.max(size.y, 0.01);
+    const targetHeight = isGuard ? 1.78 : modelKey === "casualFemale" ? 1.62 : 1.72;
+    const scale = targetHeight / Math.max(size.y, 0.01);
     model.scale.setScalar(scale);
     model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
   }
@@ -3120,8 +3138,7 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
         (label === "idle" ? clips.find((entry) => /stand|breath/i.test(entry.name)) : null);
       if (clip) actions[label] = mixer.clipAction(clip);
     }
-    if (!actions.idle && clips[0]) actions.idle = mixer.clipAction(clips[0]);
-    const initial = actions.idle || actions.walk;
+    const initial = actions.idle;
     initial?.play();
   }
   const gearHatYOffset = gearOffsets.hatYOffset ?? (isGuard && template ? -0.15 : 0);
@@ -3145,11 +3162,17 @@ function createCharacterVisual(modelKey, isGuard = false, gearOffsets = {}) {
     activeAction: actions.idle || null,
     setMotion(nextMotion) {
       if (mixer) {
-        const action = actions[nextMotion] || actions.idle || actions.walk;
+        const action = actions[nextMotion]
+          || (nextMotion === "run" ? actions.walk : null)
+          || (nextMotion === "sit" ? actions.idle : null)
+          || (nextMotion === "idle" || nextMotion === "sit" ? null : actions.idle || actions.walk);
         if (action && action !== this.activeAction) {
           action.reset().fadeIn(0.18).play();
           this.activeAction?.fadeOut(0.18);
           this.activeAction = action;
+        } else if (!action && this.activeAction) {
+          this.activeAction.fadeOut(0.18);
+          this.activeAction = null;
         }
       }
       motion = nextMotion;
@@ -3240,6 +3263,7 @@ function createActor({
     route: [],
     routeIndex: 0,
     slot: null,
+    parkingReserved: false,
     waitTime: 0,
     bikeNeedsAlignment: false,
     removed: false,
@@ -3277,7 +3301,8 @@ function routeActor(actor, delta) {
   const nextZ = fromZ + stepZ;
   const nextY = getPlayerSupportHeight(nextX, nextZ, fromY + MAX_STEP_UP_HEIGHT);
   if (nextY - fromY <= MAX_STEP_UP_HEIGHT
-    && !isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, nextY)) {
+    && !isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, nextY)
+    && !isExitLaneOccupied(actor, nextX, nextZ)) {
     actor.root.position.x += stepX;
     actor.root.position.z += stepZ;
     actor.root.position.y = nextY;
@@ -3301,7 +3326,8 @@ function routeActor(actor, delta) {
       const nextZ = fromZ + (axis === "z" ? stepZ : 0);
       const axisY = getPlayerSupportHeight(nextX, nextZ, fromY + MAX_STEP_UP_HEIGHT);
       if (axisY - fromY > MAX_STEP_UP_HEIGHT
-        || isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, axisY)) continue;
+        || isActorMovementBlocked(actor, fromX, fromZ, nextX, nextZ, axisY)
+        || isExitLaneOccupied(actor, nextX, nextZ)) continue;
       actor.root.position.x = nextX;
       actor.root.position.z = nextZ;
       actor.root.position.y = axisY;
@@ -3327,15 +3353,17 @@ function getEntryScheduleMessage(minutes) {
   if (minutes < MORNING_CLASS_START_MINUTE) return "Lượt vào học tiếp theo bắt đầu lúc 07:30.";
   if (minutes < MORNING_CLASS_END_MINUTE) return "Đang trong giờ vào học ca sáng.";
   if (minutes < AFTERNOON_CLASS_END_MINUTE) return "Ca chiều đang diễn ra. Sinh viên chỉ tan học lúc 17:30.";
-  return "Đã hết giờ vào học hôm nay. Sinh viên trở lại lúc 07:30 ngày mai.";
+  if (minutes < AUTO_STUDENT_DEPARTURE_MINUTE) return "Đã hết giờ vào học hôm nay. Sau 21:00, sinh viên tự ra về không cần soát vé.";
+  return "Sinh viên tự ra về sau 21:00. Lượt vào học tiếp theo bắt đầu lúc 07:30.";
 }
 
 function spawnStudent() {
   if (!isStudentEntryWindow(save.gameMinutes)) return;
   const parkingSlots = getParkingSlotPositions();
   const waitingCount = students.filter((student) => student.state === "waitingEntry" || student.state === "arriving").length;
-  if (waitingCount >= MAX_WAITING_STUDENTS
-    || students.length >= Math.min(MAX_ACTIVE_STUDENTS, parkingSlots.length)) return;
+  if (!parkingSlots.length
+    || waitingCount >= MAX_WAITING_STUDENTS
+    || students.length >= Math.max(MAX_ACTIVE_STUDENTS, parkingSlots.length) + MAX_WAITING_STUDENTS) return;
   const name = studentNames[Math.floor(Math.random() * studentNames.length)];
   const modelKey = studentModels[Math.floor(Math.random() * studentModels.length)];
   const student = createActor({
@@ -3348,14 +3376,13 @@ function spawnStudent() {
   });
   student.card = `DTU-24${String(1000 + Math.floor(Math.random() * 8999))}`;
   student.slot = nextBikeSlot++ % parkingSlots.length;
-  const queueOffset = waitingCount * 2.3;
+  const queueOffset = waitingCount * ENTRY_QUEUE_SPACING;
   setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryStopZ - queueOffset }], "arriving");
   students.push(student);
 }
 
 function nextStudentSpawnDelay() {
-  return STUDENT_SPAWN_INTERVAL_MIN
-    + Math.random() * (STUDENT_SPAWN_INTERVAL_MAX - STUDENT_SPAWN_INTERVAL_MIN);
+  return STUDENT_SPAWN_INTERVAL;
 }
 
 function getParkingSlotPositions() {
@@ -3388,7 +3415,39 @@ function getParkingSlotPosition(slot) {
   return slots[slot % slots.length];
 }
 
+function findAvailableParkingSlot(student) {
+  const slots = getParkingSlotPositions();
+  if (!slots.length) return null;
+  const reserved = new Set(students
+    .filter((other) => other !== student && other.parkingReserved && Number.isInteger(other.slot))
+    .map((other) => other.slot));
+  if (student.parkingReserved && Number.isInteger(student.slot)) {
+    return { index: student.slot, position: slots[student.slot] };
+  }
+  const start = Number.isInteger(student.slot) ? student.slot % slots.length : 0;
+  for (let offset = 0; offset < slots.length; offset += 1) {
+    const index = (start + offset) % slots.length;
+    if (!reserved.has(index)) return { index, position: slots[index] };
+  }
+  return null;
+}
+
+function reserveParkingSlot(student) {
+  const available = findAvailableParkingSlot(student);
+  if (!available) return false;
+  student.slot = available.index;
+  student.parkingReserved = true;
+  return true;
+}
+
+function hasAvailableParkingSlot(student) {
+  return findAvailableParkingSlot(student) !== null;
+}
+
 function nextParkingPosition(student) {
+  if (!student.parkingReserved && !reserveParkingSlot(student)) {
+    throw new Error("Sinh viên không có ô gửi xe đã được giữ chỗ.");
+  }
   return getParkingSlotPosition(student.slot);
 }
 
@@ -3402,21 +3461,31 @@ function sendToParking(student) {
   ], "toParking");
 }
 
-function startStudentDeparture(automatic = false) {
+function startStudentDeparture(automatic = false, skipExitCardCheck = false) {
   if (!automatic && !isClassDismissalTime(save.gameMinutes)) {
     showToast("Chưa đến giờ tan học. Ca chiều chỉ được ra cổng lúc 17:30.", "warn");
     return;
   }
   const departing = students.filter((student) => ["inClass", "toClass", "toParking"].includes(student.state));
+  const alreadyDeparting = students.filter((student) => ["toBike", "toExit", "waitingExit", "leaving"].includes(student.state));
+  if (skipExitCardCheck) {
+    alreadyDeparting.forEach((student) => {
+      student.skipExitCheck = true;
+    });
+  }
   if (!departing.length) {
-    if (!automatic) showToast("Chưa có xe trong nhà xe. Hãy xác minh thẻ sinh viên trước.", "warn");
+    if (skipExitCardCheck && alreadyDeparting.length) {
+      advanceExitQueue();
+      showToast("Đã 21:00 · sinh viên tự ra về, không cần soát vé.");
+    } else if (!automatic) {
+      showToast("Chưa có xe trong nhà xe. Hãy xác minh thẻ sinh viên trước.", "warn");
+    }
     return;
   }
-  departing.forEach((student, index) => {
+  departing.forEach((student) => {
     student.visual.root.visible = true;
     student.bike.rotation.y = 0;
-    student.exitQueueOrder = nextExitQueueOrder++;
-    const queueZ = WORLD.exitStopZ + index * EXIT_QUEUE_SPACING;
+    student.skipExitCheck = skipExitCardCheck;
     if (student.state === "inClass" || student.state === "toClass") {
       student.root.visible = true;
       const parking = student.bikeParkingPosition;
@@ -3429,17 +3498,22 @@ function startStudentDeparture(automatic = false) {
         { x: parking.x, z: parking.z },
       ], "toBike");
     } else {
+      student.parkingReserved = false;
+      student.slot = null;
+      registerExitQueueOrder(student);
       setRoute(student, [
         { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
         { x: WORLD.exitLaneX, z: -5 },
-        { x: WORLD.exitLaneX, z: queueZ },
+        { x: WORLD.exitLaneX, z: WORLD.exitStopZ },
       ], "toExit");
     }
   });
   advanceExitQueue();
-  showToast(automatic
-    ? `Đến giờ tan học · ${departing.length} sinh viên đang ra lấy xe.`
-    : `${departing.length} sinh viên đang ra lấy xe.`);
+  showToast(skipExitCardCheck
+    ? `Đã 21:00 · ${departing.length + alreadyDeparting.length} sinh viên tự ra về, không cần soát vé.`
+    : automatic
+      ? `Đến giờ tan học · ${departing.length} sinh viên đang ra lấy xe.`
+      : `${departing.length} sinh viên đang ra lấy xe.`);
   if (!automatic) closePanel();
 }
 
@@ -3464,6 +3538,10 @@ function updateActors(delta) {
   for (const actor of [...students]) {
     if (actor.state === "arriving") {
       if (routeActor(actor, delta)) {
+        const queuePosition = getEntryQueuePosition(actor);
+        actor.root.position.x = queuePosition.x;
+        actor.root.position.z = queuePosition.z;
+        actor.root.rotation.y = 0;
         actor.state = "waitingEntry";
         actor.waitTime = 0;
         actor.visual.setMotion("idle");
@@ -3484,16 +3562,19 @@ function updateActors(delta) {
     } else if (actor.state === "toBike") {
       if (routeActor(actor, delta)) {
         collectStudentBike(actor);
-        const queueZ = WORLD.exitStopZ + actor.exitQueueOrder * EXIT_QUEUE_SPACING;
         setRoute(actor, [
           { x: WORLD.parkingX, z: WORLD.parkingZ - 8 },
           { x: WORLD.exitLaneX, z: -5 },
-          { x: WORLD.exitLaneX, z: queueZ },
+          { x: WORLD.exitLaneX, z: WORLD.exitStopZ },
         ], "toExit");
         advanceExitQueue();
       }
     } else if (actor.state === "toExit") {
       if (routeActor(actor, delta)) {
+        const queuePosition = getExitQueuePosition(actor);
+        actor.root.position.x = queuePosition.x;
+        actor.root.position.z = queuePosition.z;
+        actor.root.rotation.y = Math.PI;
         actor.state = "waitingExit";
         actor.visual.setMotion("idle");
       }
@@ -3503,7 +3584,19 @@ function updateActors(delta) {
         finishActor(actor);
         if (exitedThroughGate) advanceExitQueue();
       }
-    } else if (actor.state === "waitingEntry" || actor.state === "waitingExit" || actor.state === "inClass") {
+    } else if (actor.state === "waitingExit") {
+      actor.waitTime += delta;
+      if (actor === getExitQueueFront()
+        && (actor.skipExitCheck || save.gameMinutes >= AUTO_STUDENT_DEPARTURE_MINUTE)) {
+        checkExit(actor);
+      }
+    } else if (actor.state === "waitingEntry") {
+      if (!hasAvailableParkingSlot(actor)) {
+        rejectStudentForFullParking(actor);
+      } else {
+        actor.waitTime += delta;
+      }
+    } else if (actor.state === "inClass") {
       actor.waitTime += delta;
     }
     actor.visual.update(delta);
@@ -3539,12 +3632,19 @@ function inspectStudent(student, assisted = false) {
     advanceEntryQueue();
     return;
   }
+  const parkingSlot = findAvailableParkingSlot(student);
+  if (!parkingSlot) {
+    rejectStudentForFullParking(student);
+    return;
+  }
   playCardScanSound();
   const valid = student.valid;
   const xp = assisted ? 8 : valid ? 30 : 12;
   const reward = assisted ? 18 : valid ? 55 : 20;
   recordMission("check");
   if (valid) {
+    student.slot = parkingSlot.index;
+    student.parkingReserved = true;
     award(xp, reward, assisted ? "Đồng đội đã xác minh thẻ hợp lệ." : "Thẻ hợp lệ. Sinh viên được vào trường.");
     sendToParking(student);
   } else {
@@ -3555,13 +3655,34 @@ function inspectStudent(student, assisted = false) {
   advanceEntryQueue();
 }
 
+function rejectStudentForFullParking(student) {
+  if (student.state !== "waitingEntry") return;
+  student.slot = null;
+  student.parkingReserved = false;
+  setRoute(student, [{ x: WORLD.entryLaneX, z: WORLD.entryGateZ - 13 }], "rejected");
+  advanceEntryQueue();
+  showToast("Nhà xe đã kín chỗ · sinh viên được hướng dẫn tự rời trường.", "warn");
+}
+
 /* Khi sinh viên phía trước được xử lý, các sinh viên phía sau tự động tiến lên */
+function getEntryQueuePosition(student) {
+  const queued = students
+    .filter((entry) => entry.state === "waitingEntry" || entry.state === "arriving")
+    .sort((a, b) => b.root.position.z - a.root.position.z);
+  const index = queued.indexOf(student);
+  if (index < 0) throw new Error("Sinh viên không còn trong hàng chờ vào cổng.");
+  return {
+    x: WORLD.entryLaneX,
+    z: WORLD.entryStopZ - index * ENTRY_QUEUE_SPACING,
+  };
+}
+
 function advanceEntryQueue() {
   const queued = students
     .filter((s) => s.state === "waitingEntry" || s.state === "arriving")
     .sort((a, b) => b.root.position.z - a.root.position.z); // gần cổng trước
   queued.forEach((student, index) => {
-    const targetZ = WORLD.entryStopZ - index * 2.3;
+    const targetZ = WORLD.entryStopZ - index * ENTRY_QUEUE_SPACING;
     const currentZ = student.root.position.z;
     // Chỉ di chuyển nếu sinh viên cần tiến lên (targetZ lớn hơn = gần cổng hơn)
     if (targetZ > currentZ + 0.3) {
@@ -3605,6 +3726,8 @@ function parkBikeForClass(student) {
 
 function collectStudentBike(student) {
   student.bikeNeedsAlignment = false;
+  student.parkingReserved = false;
+  student.slot = null;
   student.root.position.copy(student.bikeParkingPosition);
   student.root.rotation.set(0, 0, 0);
   student.bike.removeFromParent();
@@ -3612,6 +3735,7 @@ function collectStudentBike(student) {
   student.bike.position.set(-0.54, 0, 0);
   student.bike.rotation.set(0, 0, 0);
   student.bike.scale.set(1, 1, 1);
+  registerExitQueueOrder(student);
 }
 
 function alignParkedBike(student) {
@@ -3629,8 +3753,25 @@ function alignParkedBike(student) {
 
 function getExitQueueFront() {
   return students
-    .filter((student) => student.state === "toExit" || student.state === "waitingExit" || student.state === "leaving")
+    .filter((student) => student.state === "toExit" || student.state === "waitingExit")
     .sort((a, b) => a.exitQueueOrder - b.exitQueueOrder)[0] || null;
+}
+
+function registerExitQueueOrder(student) {
+  if (Number.isInteger(student.exitQueueOrder)) return;
+  student.exitQueueOrder = nextExitQueueOrder++;
+}
+
+function getExitQueuePosition(student) {
+  const queued = students
+    .filter((entry) => entry.state === "toExit" || entry.state === "waitingExit")
+    .sort((a, b) => a.exitQueueOrder - b.exitQueueOrder);
+  const index = queued.indexOf(student);
+  if (index < 0) throw new Error("Sinh viên không còn trong hàng chờ ra cổng.");
+  return {
+    x: WORLD.exitLaneX,
+    z: WORLD.exitStopZ + index * EXIT_QUEUE_SPACING,
+  };
 }
 
 function advanceExitQueue() {
@@ -3653,10 +3794,17 @@ function advanceExitQueue() {
 
 function checkExit(student) {
   if (student.state !== "waitingExit" || student !== getExitQueueFront()) return;
+  if (student.skipExitCheck || save.gameMinutes >= AUTO_STUDENT_DEPARTURE_MINUTE) {
+    student.skipExitCheck = false;
+    setRoute(student, [{ x: WORLD.exitLaneX, z: WORLD.entryGateZ - 12 }], "leaving");
+    advanceExitQueue();
+    return;
+  }
   playCardScanSound();
   recordMission("exit");
   award(28, 70, "Đã kiểm tra thẻ ra cổng.");
   setRoute(student, [{ x: WORLD.exitLaneX, z: WORLD.entryGateZ - 12 }], "leaving");
+  advanceExitQueue();
 }
 
 function getNearbyTarget() {
@@ -3878,7 +4026,7 @@ function startSleep() {
   touchKeys.clear();
   document.exitPointerLock?.();
   $("#sleep-transition-title").textContent = "Đang nghỉ ngơi…";
-  $("#sleep-transition-detail").textContent = "Đêm đang trôi qua · thức dậy lúc 06:00.";
+  $("#sleep-transition-detail").textContent = "Sinh viên tự ra về sau 21:00 · thức dậy lúc 06:00.";
   $("#sleep-transition").hidden = false;
   requestAnimationFrame(() => $("#sleep-transition").classList.add("is-visible"));
 }
@@ -4489,6 +4637,9 @@ function advanceGameTime(realDelta) {
       if (save.gameMinutes === AFTERNOON_CLASS_END_MINUTE) redirectPendingEntriesAfterClass();
       spawnTimer = nextStudentSpawnDelay();
     }
+    if (save.gameMinutes === AUTO_STUDENT_DEPARTURE_MINUTE) {
+      startStudentDeparture(true, true);
+    }
     if (save.gameMinutes === MORNING_MINUTE) {
       save.gameDay += 1;
       crossedMorning = true;
@@ -4498,6 +4649,7 @@ function advanceGameTime(realDelta) {
 }
 
 function finishSleep() {
+  for (const student of [...students]) finishActor(student);
   sleeping = false;
   sleepTimer = 0;
   gameMinuteAccumulator = 0;
@@ -4513,7 +4665,7 @@ function finishSleep() {
   window.setTimeout(() => {
     overlay.hidden = true;
   }, 700);
-  spawnTimer = 4;
+  spawnTimer = nextStudentSpawnDelay();
   showToast(`Chào buổi sáng · Ngày ${save.gameDay}. Bạn đã hồi phục sau một đêm nghỉ ngơi.`);
 }
 

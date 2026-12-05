@@ -24,7 +24,7 @@ Hai model do người dùng cung cấp; không có thông tin giấy phép ngu�
 ## Model sinh viên do người dùng cung cấp
 
 - `models/anime_character_male.glb` — thay model sinh viên nam cũ; có các animation `Idle`, `Walk` và `Run`.
-- `models/anime_schoolgirl_rigged.glb` — thay model sinh viên nữ cũ; có các animation `Idle`, `Walk`, `Run` và `Jump`.
+- `models/anime_schoolgirl_rigged.glb` — model sinh viên nữ do người dùng cung cấp, hiện đang dùng; có các animation `T_Pose`, `Idle`, `Walk`, `Run` và `Jump`.
 
 Hai model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
 
