@@ -129,6 +129,7 @@ button { font: inherit; }
 .icon-button span { font-size: 17px; line-height: 19px; }
 .icon-button small { font: 7px "DM Mono", monospace; letter-spacing: .35px; }
 .icon-button:hover { border-color: var(--line); background: rgba(255,255,255,.05); color: var(--accent); }
+.view-toggle[aria-pressed="true"] { border-color: rgba(145,174,180,.32); background: rgba(112,139,145,.14); color: var(--accent); }
 .settings-button { min-width: 52px; }
 .settings-button span { font-size: 17px; line-height: 19px; }
 
