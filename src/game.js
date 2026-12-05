@@ -614,6 +614,7 @@ let running = false;
 let thirdPersonView = false;
 let assetsReady = false;
 let currentPanel = "";
+let captureReportOpen = false;
 let profileEditExpanded = false;
 let mapExpanded = false;
 let pendingKeyBinding = "";
@@ -3856,6 +3857,35 @@ function finishActor(actor) {
   if (index >= 0) students.splice(index, 1);
 }
 
+function showFugitiveCaptureReport(actor) {
+  const report = $("#capture-report");
+  const initials = actor.name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase();
+  $("#capture-student-initials").textContent = initials || "SV";
+  $("#capture-student-name").textContent = actor.name;
+  $("#capture-student-card").textContent = actor.card ? `Mã thẻ: ${actor.card}` : "Sinh viên Đại học Duy Tân";
+  captureReportOpen = true;
+  currentPanel = "capture-report";
+  pressedKeys.clear();
+  touchKeys.clear();
+  document.exitPointerLock?.();
+  report.hidden = false;
+  requestAnimationFrame(() => {
+    report.classList.add("is-visible");
+    $("#capture-report-continue").focus({ preventScroll: true });
+  });
+}
+
+function closeFugitiveCaptureReport() {
+  if (!captureReportOpen) return;
+  captureReportOpen = false;
+  currentPanel = "";
+  const report = $("#capture-report");
+  report.classList.remove("is-visible");
+  window.setTimeout(() => {
+    if (!captureReportOpen) report.hidden = true;
+  }, 220);
+}
+
 function updateActors(delta) {
   for (const actor of [...students]) {
     if (actor.state === "arriving") {
@@ -4426,6 +4456,7 @@ function interact() {
     saveProgress();
     fugitiveSpawnTimer = 15 + Math.random() * 12;
     award(65, 150, `Đã bắt ${actor.name}.`);
+    showFugitiveCaptureReport(actor);
   }
   else if (kind === "entry") inspectStudent(actor, false);
   else if (kind === "exit") checkExit(actor);
@@ -5206,6 +5237,13 @@ function configureControls() {
     }
     if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code)) event.preventDefault();
     if (!running) return;
+    if (captureReportOpen) {
+      if (event.code === "Escape" || event.code === "Enter" || event.code === "Space") {
+        event.preventDefault();
+        if (!event.repeat) closeFugitiveCaptureReport();
+      }
+      return;
+    }
     pressedKeys.add(event.code);
     if (event.repeat) return;
     if (keyBindings.jump.includes(event.code)) {
@@ -5242,6 +5280,7 @@ function configureControls() {
   $("#profile-setup").addEventListener("submit", startGame);
   $("#briefing-back-button").addEventListener("click", returnToProfile);
   beginShiftButton.addEventListener("click", beginShift);
+  $("#capture-report-continue").addEventListener("click", closeFugitiveCaptureReport);
   $("#panel-backdrop").addEventListener("click", closePanel);
   $("#close-panel").addEventListener("click", closePanel);
   $("#panel-tabs").addEventListener("click", (event) => {

@@ -160,6 +160,37 @@
         </div>
       </section>
 
+      <section id="capture-report" class="capture-report" role="dialog" aria-modal="true" aria-labelledby="capture-report-title" aria-live="assertive" hidden>
+        <article class="capture-report-card">
+          <div class="capture-report-heading">
+            <span class="capture-report-status"><i aria-hidden="true"></i> ĐÃ NGĂN CHẶN</span>
+            <span class="capture-report-code">BÁO CÁO TRUY BẮT · DTU</span>
+          </div>
+          <h2 id="capture-report-title">Đã bắt sinh viên trốn học</h2>
+          <div class="capture-report-person">
+            <div class="capture-report-portrait" aria-hidden="true">
+              <svg viewBox="0 0 120 140" role="presentation">
+                <circle cx="60" cy="42" r="23"></circle>
+                <path d="M17 133c2-31 16-49 43-49s41 18 43 49H17z"></path>
+                <path d="M43 88l17 19 17-19 10 45H33z" class="capture-report-shirt"></path>
+              </svg>
+              <span id="capture-student-initials">SV</span>
+            </div>
+            <div class="capture-report-details">
+              <span class="capture-report-label">SINH VIÊN BỊ BẮT</span>
+              <strong id="capture-student-name">Sinh viên</strong>
+              <span id="capture-student-card">Mã thẻ sinh viên</span>
+              <span class="capture-report-note">Đã được bảo vệ đưa về an toàn.</span>
+            </div>
+          </div>
+          <div class="capture-report-rewards" aria-label="Phần thưởng">
+            <span><small>KINH NGHIỆM</small><strong>+65 XP</strong></span>
+            <span><small>TIỀN THƯỞNG</small><strong>+150 ₫</strong></span>
+          </div>
+          <button id="capture-report-continue" class="capture-report-continue" type="button">TIẾP TỤC CA TRỰC <span aria-hidden="true">→</span></button>
+        </article>
+      </section>
+
       <div id="map-backdrop" class="map-backdrop" aria-hidden="true"></div>
       <button id="map-toggle" class="mini-map-wrap hud-card" type="button" data-hotkey="map" aria-label="Mở bản đồ toàn khuôn viên (M)" aria-expanded="false">
         <span class="map-heading"><span class="hud-card-title">MAP</span><span class="map-expanded-hint">NHẤN PHÍM ĐỂ ĐÓNG</span><kbd data-key-hint="map">M</kbd></span>
