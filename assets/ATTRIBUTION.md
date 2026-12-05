@@ -16,10 +16,11 @@ Cảnh sân trường, cổng và nhà xe được dựng procedural bằng Thre
 
 ## Model bảo vệ do người dùng cung cấp
 
-- `models/SecurityGuard_GameReady.glb` — model bảo vệ đang dùng; có các animation `Idle`, `Walk`, `Run` và `Inspect`.
+- `models/DuyTan_SecurityGuard.glb` — model bảo vệ hiện đang dùng; có các animation `Idle`, `Walk`, `Run` và `Sit`. Game tự chuẩn hóa chiều cao nhân vật.
+- `models/SecurityGuard_GameReady.glb` — model bảo vệ cũ, hiện không còn được tải; có các animation `Idle`, `Walk`, `Run` và `Inspect`.
 - `models/bao-ve-lowpoly.glb` — model low-poly được trích xuất từ tệp PowerPoint `3dmodel-LowPolyBaoVe-Tuyetkypowerpoint.pptx` do người dùng cung cấp, dùng làm tham khảo hình dáng cho model dự phòng.
 
-Hai model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
+Các model do người dùng cung cấp; không có thông tin giấy phép nguồn kèm theo.
 
 ## Model sinh viên do người dùng cung cấp
 
