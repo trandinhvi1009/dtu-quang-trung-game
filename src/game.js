@@ -72,7 +72,7 @@ const WALKABLE_SCHOOL_SURFACE_PREFIXES = [
   "Accessibility_Ramp",
 ];
 const GAME_MINUTES_PER_DAY = 24 * 60;
-const GAME_MINUTES_PER_REAL_SECOND = 2;
+const GAME_MINUTES_PER_REAL_SECOND = 1;
 const MORNING_MINUTE = 6 * 60;
 const SLEEP_START_MINUTE = 18 * 60 + 30;
 const MORNING_CLASS_START_MINUTE = 7 * 60 + 30;
@@ -146,6 +146,15 @@ const missions = [
   { id: "staff", icon: "♙", name: "Tuyển đồng đội", description: "Thuê một nhân viên bảo vệ hỗ trợ làn vào.", target: 1, rewardXP: 100, rewardMoney: 260 },
 ];
 
+const achievements = [
+  { id: "check", icon: "▣", name: "Người gác cổng tận tâm", description: "Kiểm tra thẻ sinh viên hợp lệ tại cổng vào.", unit: "lượt", thresholds: [10, 50, 100], title: "Mắt Cổng Tinh Anh" },
+  { id: "park", icon: "⌖", name: "Nhà xe ngăn nắp", description: "Hướng dẫn và xếp xe đúng ô, thẳng hàng.", unit: "xe", thresholds: [10, 50, 100], title: "Bậc Thầy Nhà Xe" },
+  { id: "exit", icon: "↗", name: "Tan học an toàn", description: "Hỗ trợ sinh viên lấy xe và ra về đúng quy trình.", unit: "lượt", thresholds: [10, 50, 100], title: "Người Dẫn Lối An Toàn" },
+  { id: "staff", icon: "♙", name: "Đồng đội sát cánh", description: "Tuyển thêm nhân viên bảo vệ cho ca trực.", unit: "nhân viên", thresholds: [1, 3, 5], title: "Chỉ Huy Ca Trực" },
+  { id: "level", icon: "↑", name: "Vững bước nghề nghiệp", description: "Phát triển cấp độ trong sự nghiệp bảo vệ.", unit: "cấp", thresholds: [10, 50, 100], title: "Huyền Thoại Bảo Vệ" },
+  { id: "days", icon: "◷", name: "Bền bỉ với mái trường", description: "Sống và làm việc qua những ngày trực tại trường.", unit: "ngày", thresholds: [7, 30, 100], title: "Người Giữ Nhịp Khuôn Viên" },
+];
+
 const defaultSave = {
   level: 1,
   xp: 0,
@@ -153,6 +162,8 @@ const defaultSave = {
   gameDay: 1,
   gameMinutes: 7 * 60 + 30,
   counts: { check: 0, park: 0, exit: 0, staff: 0 },
+  achievementStats: { check: 0, park: 0, exit: 0, staff: 0 },
+  equippedTitle: "",
   completed: {},
   owned: ["hat-security", "jacket-uniform", "pants-uniform", "shoes-black"],
   equipped: { hat: "hat-security", jacket: "jacket-uniform", pants: "pants-uniform", shoes: "shoes-black", accessory: "" },
@@ -485,6 +496,14 @@ function readSave() {
       mission.id,
       Math.min(mission.target, toSaveInteger(loadedCounts[mission.id])),
     ]));
+    const loadedStats = loaded.achievementStats && typeof loaded.achievementStats === "object" && !Array.isArray(loaded.achievementStats)
+      ? loaded.achievementStats
+      : {};
+    const achievementStats = Object.fromEntries(missions.map((mission) => {
+      const max = achievements.find((achievement) => achievement.id === mission.id)?.thresholds[2] || mission.target;
+      const legacyValue = mission.id === "staff" ? toSaveInteger(loaded.employees) : counts[mission.id];
+      return [mission.id, Math.min(max, Math.max(toSaveInteger(loadedStats[mission.id]), legacyValue))];
+    }));
     const completed = Object.fromEntries(missions.map((mission) => [
       mission.id,
       loadedCompleted[mission.id] === true || counts[mission.id] >= mission.target,
@@ -502,6 +521,10 @@ function readSave() {
       const item = shopItems.find((entry) => entry.id === loadedEquipped[slot] && entry.slot === slot && owned.includes(entry.id));
       if (item) equipped[slot] = item.id;
     }
+    const achievementData = { level, gameDay, achievementStats };
+    const unlockedTitleIds = achievements
+      .filter((achievement) => achievementStars(achievement, achievementData) === 3)
+      .map((achievement) => achievement.id);
     return {
       ...defaultSave,
       ...loaded,
@@ -511,6 +534,8 @@ function readSave() {
       gameDay,
       gameMinutes,
       counts,
+      achievementStats,
+      equippedTitle: unlockedTitleIds.includes(loaded.equippedTitle) ? loaded.equippedTitle : "",
       completed,
       owned,
       equipped,
@@ -552,6 +577,7 @@ let running = false;
 let thirdPersonView = false;
 let assetsReady = false;
 let currentPanel = "";
+let profileEditExpanded = false;
 let mapExpanded = false;
 let pendingKeyBinding = "";
 let sitting = false;
@@ -706,6 +732,8 @@ function updateAvatarElement(element) {
 function updateProfileIdentity() {
   const name = save.profile.name || "NHÂN VẬT";
   $("#hud-player-name").textContent = name;
+  const title = $("#hud-player-title");
+  if (title) title.textContent = achievements.find((achievement) => achievement.id === save.equippedTitle)?.title || "CHƯA CÓ DANH HIỆU";
   updateAvatarElement($("#hud-avatar"));
   updateAvatarElement($("#profile-avatar-preview"));
   const summaryName = $("#profile-summary-name");
@@ -845,6 +873,13 @@ function recordMission(id) {
   const mission = missions.find((entry) => entry.id === id);
   if (!mission) return;
   save.counts[id] = Math.min(mission.target, Number(save.counts[id] || 0) + 1);
+  const achievement = achievements.find((entry) => entry.id === id);
+  if (achievement) {
+    save.achievementStats[id] = Math.min(
+      achievement.thresholds[2],
+      Number(save.achievementStats[id] || 0) + 1,
+    );
+  }
   if (save.counts[id] >= mission.target && !save.completed[id]) {
     save.completed[id] = true;
     save.money += mission.rewardMoney;
@@ -921,20 +956,75 @@ function renderPanel(kind) {
     missions: ["NHIỆM VỤ", "Nhiệm vụ hôm nay"],
     shop: ["CỬA HÀNG KHUÔN VIÊN", "Cửa hàng"],
     inventory: ["TRANG BỊ CÁ NHÂN", "Tủ đồ"],
+    achievements: ["SỔ THÀNH TÍCH", "Thành tích"],
     settings: ["TÙY CHỈNH TRÒ CHƠI", "Cài đặt"],
+    profile: ["THÔNG TIN CÁ NHÂN", "Hồ sơ nhân vật"],
   };
   const selected = titles[kind] || titles.missions;
   $("#panel-eyebrow").textContent = selected[0];
   $("#panel-title").textContent = selected[1];
   $("#panel-currency").textContent = `₫ ${moneyText(save.money)}`;
-  $("#panel-tabs").hidden = kind === "settings";
-  $("#panel-footer-label").textContent = kind === "settings" ? "CÀI ĐẶT ĐƯỢC LƯU TỰ ĐỘNG" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
+  $("#panel-tabs").hidden = ["settings", "profile", "achievements"].includes(kind);
+  $("#panel-footer-label").textContent = kind === "settings"
+    ? "CÀI ĐẶT ĐƯỢC LƯU TỰ ĐỘNG"
+    : kind === "profile" ? "HỒ SƠ ĐƯỢC LƯU TRÊN THIẾT BỊ"
+      : kind === "achievements" ? "THÀNH TÍCH CẬP NHẬT THEO TIẾN TRÌNH" : "TIẾN TRÌNH ĐƯỢC LƯU TỰ ĐỘNG";
   $("#panel-tabs").querySelectorAll("[data-panel-tab]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.panelTab === kind));
   if (kind === "shop") content.innerHTML = renderShop();
   else if (kind === "inventory") content.innerHTML = renderInventory();
+  else if (kind === "achievements") content.innerHTML = renderAchievements();
+  else if (kind === "profile") content.innerHTML = renderProfileSettings();
   else if (kind === "settings") renderSettings();
   else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
     <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 3 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
+}
+
+function renderAchievements() {
+  const achievementProgress = achievements.map((achievement) => {
+    const value = achievementValue(achievement);
+    const stars = achievementStars(achievement);
+    const currentTarget = achievement.thresholds[Math.min(stars, 2)];
+    const progress = stars === 3 ? 1 : Math.max(0, Math.min(1, value / currentTarget));
+    return { ...achievement, value, stars, currentTarget, progress, complete: stars === 3 };
+  });
+  const starCount = achievementProgress.reduce((total, achievement) => total + achievement.stars, 0);
+  const maxStars = achievementProgress.length * 3;
+  const overallProgress = (starCount / maxStars) * 100;
+  return `<section class="achievement-overview">
+    <div class="achievement-overview-heading"><span class="section-label">TỔNG SAO THÀNH TÍCH</span><strong>${starCount}<i> / ${maxStars} SAO</i></strong></div>
+    <div class="achievement-overview-track"><i style="width:${overallProgress}%"></i></div>
+    <p>Mỗi thành tích có 3 mốc khó dần. Đạt đủ 3 sao để nhận danh hiệu riêng.</p>
+  </section>
+  <div class="achievement-list">
+    ${achievementProgress.map((achievement) => `<article class="achievement-card${achievement.complete ? " is-unlocked" : ""}">
+      <span class="achievement-icon" aria-hidden="true">${achievement.icon}</span>
+      <div class="achievement-copy">
+        <div class="achievement-title-row"><strong>${achievement.name}</strong><span>${achievement.complete ? "HOÀN THÀNH · 3 SAO" : `${achievement.stars}/3 SAO`}</span></div>
+        <p>${achievement.description}</p>
+        <div class="achievement-star-row" aria-label="${achievement.stars} trên 3 sao">
+          ${achievement.thresholds.map((target, index) => `<span class="${index < achievement.stars ? "is-earned" : ""}" title="${index + 1} sao: ${target} ${achievement.unit}">${index < achievement.stars ? "★" : "☆"}</span>`).join("")}
+        </div>
+        <div class="achievement-difficulty">${achievement.thresholds.map((target, index) => `<span class="${index < achievement.stars ? "is-earned" : ""}">${index + 1}★ ${target} ${achievement.unit}</span>`).join("")}</div>
+        <div class="achievement-progress-row"><div class="achievement-progress-track" role="progressbar" aria-label="${achievement.name}" aria-valuemin="0" aria-valuemax="${achievement.complete ? achievement.thresholds[2] : achievement.currentTarget}" aria-valuenow="${Math.min(achievement.value, achievement.complete ? achievement.thresholds[2] : achievement.currentTarget)}"><i style="width:${achievement.progress * 100}%"></i></div><small>${achievement.complete ? `3/3 sao · ${achievement.title}` : `${achievement.value}/${achievement.currentTarget} ${achievement.unit} · mốc ${achievement.stars + 1}`}</small></div>
+        ${achievement.complete ? `<div class="achievement-title-reward">DANH HIỆU ĐÃ NHẬN · ${achievement.title}</div>` : `<div class="achievement-title-locked">Đạt 3 sao để nhận danh hiệu “${achievement.title}”</div>`}
+      </div>
+    </article>`).join("")}
+  </div>`;
+}
+
+function achievementValue(achievement, source = save) {
+  if (achievement.id === "level") return source.level;
+  if (achievement.id === "days") return source.gameDay;
+  return source.achievementStats?.[achievement.id] || 0;
+}
+
+function achievementStars(achievement, source = save) {
+  const value = achievementValue(achievement, source);
+  return achievement.thresholds.filter((threshold) => value >= threshold).length;
+}
+
+function unlockedAchievementTitles(source = save) {
+  return achievements.filter((achievement) => achievementStars(achievement, source) === 3);
 }
 
 function renderKeyBindingSection(section) {
@@ -958,36 +1048,74 @@ function renderProfileSettings() {
   const genderOptions = PROFILE_GENDERS.map((value) => (
     `<option value="${value}"${gender === value ? " selected" : ""}>${PROFILE_GENDER_LABELS[value]}</option>`
   )).join("");
+  const titleCards = achievements.map((achievement) => ({
+    ...achievement,
+    complete: achievementStars(achievement) === 3,
+    stars: achievementStars(achievement),
+    equipped: save.equippedTitle === achievement.id,
+  })).sort((first, second) => Number(second.complete) - Number(first.complete)).map((achievement) => `
+    <article class="profile-title-row${achievement.complete ? " is-earned" : " is-locked"}${achievement.equipped ? " is-equipped" : ""}">
+      <span class="profile-title-icon" aria-hidden="true">${achievement.complete ? "★" : "☆"}</span>
+      <div class="profile-title-copy">
+        <strong>${achievement.title}</strong>
+        <small>${achievement.complete ? `Hoàn thành: ${achievement.name}` : `Cần ${achievement.thresholds[2]} ${achievement.unit} · ${achievement.stars}/3 sao`}</small>
+      </div>
+      ${achievement.equipped
+        ? '<span class="profile-title-status">ĐANG DÙNG</span>'
+        : achievement.complete
+          ? `<button class="small-button" type="button" data-action="equip-achievement-title" data-title-id="${achievement.id}">TRANG BỊ</button>`
+          : '<span class="profile-title-status">CHƯA CÓ</span>'}
+    </article>`).join("");
+  const unlockedTitleCount = unlockedAchievementTitles().length;
   return `<section class="profile-setting" aria-labelledby="profile-summary-name">
-    <div class="profile-setting-heading">
+    <header class="profile-setting-hero">
       <div id="profile-avatar-preview" class="profile-avatar profile-avatar-large" aria-label="Ảnh đại diện">${avatarMarkup}</div>
       <div class="profile-setting-identity">
         <p class="section-label">HỒ SƠ NHÂN VẬT</p>
         <strong id="profile-summary-name">${escapeHTML(name || "Chưa đặt tên")}</strong>
-        <small>Thông tin được lưu trên thiết bị này.</small>
+        <small>${escapeHTML(ranks[Math.min(save.level - 1, ranks.length - 1)])}</small>
       </div>
+      <span class="profile-level-badge"><small>LV</small><strong>${String(save.level).padStart(2, "0")}</strong></span>
+    </header>
+    <div class="profile-lived-days">
+      <span class="profile-lived-days-icon" aria-hidden="true">◷</span>
+      <span class="profile-lived-days-copy"><small>THỜI GIAN ĐỒNG HÀNH</small><strong><span id="profile-days-lived">${save.gameDay}</span> ngày đã sống</strong></span>
     </div>
-    <label class="profile-avatar-upload">
-      <span>ẢNH ĐẠI DIỆN</span>
-      <input type="file" accept="image/png,image/jpeg,image/webp" data-profile-avatar aria-label="Chọn ảnh đại diện">
-    </label>
-    <div class="profile-form-grid">
-      <label class="profile-form-field">
-        <span>Tên nhân vật</span>
-        <input id="profile-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" value="${escapeHTML(name)}" required>
+    <button class="button profile-edit-toggle" type="button" data-action="toggle-profile-edit" aria-expanded="${profileEditExpanded}" aria-controls="profile-edit-fields">
+      <span>Thay đổi Thông tin Nhân vật</span><span class="profile-edit-chevron" aria-hidden="true">⌄</span>
+    </button>
+    <div id="profile-edit-fields" class="profile-edit-fields" ${profileEditExpanded ? "" : "hidden"}>
+      <label class="profile-avatar-upload">
+        <span>THAY ẢNH ĐẠI DIỆN</span>
+        <input type="file" accept="image/png,image/jpeg,image/webp" data-profile-avatar aria-label="Chọn ảnh đại diện">
       </label>
-      <label class="profile-form-field">
-        <span>Giới tính</span>
-        <select id="profile-gender" required>
-          <option value="">Chọn giới tính</option>${genderOptions}
-        </select>
-      </label>
-      <label class="profile-form-field">
-        <span>Ngày tháng năm sinh</span>
-        <input id="profile-birthdate" type="date" value="${escapeHTML(birthDate)}" max="${localDateInputValue()}" required>
-      </label>
+      <div class="profile-form-grid">
+        <label class="profile-form-field">
+          <span>Tên nhân vật</span>
+          <input id="profile-name" type="text" minlength="2" maxlength="24" autocomplete="nickname" value="${escapeHTML(name)}" required>
+        </label>
+        <label class="profile-form-field">
+          <span>Giới tính</span>
+          <select id="profile-gender" required>
+            <option value="">Chọn giới tính</option>${genderOptions}
+          </select>
+        </label>
+        <label class="profile-form-field">
+          <span>Ngày tháng năm sinh</span>
+          <input id="profile-birthdate" type="date" value="${escapeHTML(birthDate)}" max="${localDateInputValue()}" required>
+        </label>
+      </div>
+      <button class="button profile-save-button" type="button" data-action="save-profile">LƯU HỒ SƠ</button>
     </div>
-    <button class="button profile-save-button" type="button" data-action="save-profile">LƯU HỒ SƠ</button>
+  </section>
+  <section class="profile-titles-panel" aria-labelledby="profile-titles-heading">
+    <header class="profile-titles-header">
+      <div><p class="section-label">THÀNH TỰU CỦA BẠN</p><h3 id="profile-titles-heading">Danh hiệu</h3></div>
+      <strong>${unlockedTitleCount}<span> / ${achievements.length}</span></strong>
+    </header>
+    <p class="profile-titles-intro">Danh hiệu đã nhận được xếp trước. Đạt 3 sao thành tích để mở khóa và trang bị.</p>
+    <div class="profile-title-list">${titleCards}</div>
+    ${save.equippedTitle ? '<button class="button profile-title-clear" type="button" data-action="clear-achievement-title">BỎ DANH HIỆU ĐANG TRANG BỊ</button>' : ""}
   </section>`;
 }
 
@@ -1006,8 +1134,7 @@ function renderSettings(confirmingReset = false) {
     return;
   }
   const pendingAction = KEY_BINDING_ACTIONS.find(({ id }) => id === pendingKeyBinding);
-  content.innerHTML = `${renderProfileSettings()}
-  <article class="settings-card audio-setting">
+  content.innerHTML = `<article class="settings-card audio-setting">
     <div class="settings-icon">♫</div>
     <div class="settings-copy"><strong>Nhạc nền</strong>
       <p>Bật hoặc tắt nhạc trong khi chơi. Lựa chọn được lưu tự động.</p></div>
@@ -1102,6 +1229,7 @@ function resetProgress() {
 
 function openPanel(kind) {
   if (mapExpanded) setMapExpanded(false);
+  if (kind === "profile") profileEditExpanded = false;
   currentPanel = kind;
   document.exitPointerLock?.();
   $("#panel").classList.add("is-visible");
@@ -4093,6 +4221,19 @@ function saveProfileSettings() {
   if (saveProgress()) showToast("Đã lưu hồ sơ nhân vật.");
 }
 
+function equipAchievementTitle(titleId) {
+  if (titleId && !unlockedAchievementTitles().some((achievement) => achievement.id === titleId)) {
+    showToast("Danh hiệu này chưa được mở khóa.", "warn");
+    renderPanel("profile");
+    return;
+  }
+  save.equippedTitle = titleId;
+  updateProfileIdentity();
+  saveProgress();
+  if (currentPanel === "profile") renderPanel("profile");
+  showToast(titleId ? `Đã trang bị danh hiệu “${achievements.find((achievement) => achievement.id === titleId).title}”.` : "Đã tháo danh hiệu.");
+}
+
 async function updateProfileAvatar(file) {
   if (!file) return;
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -4135,7 +4276,13 @@ function handlePanelAction(event) {
   if (itemAction === "buy") buyItem(button.dataset.itemId);
   else if (itemAction === "equip") equipItem(button.dataset.itemId);
   else if (itemAction === "hire") hireEmployee();
-  else if (button.dataset.action === "call-students") startStudentDeparture();
+  else if (button.dataset.action === "equip-achievement-title") equipAchievementTitle(button.dataset.titleId);
+  else if (button.dataset.action === "clear-achievement-title") equipAchievementTitle("");
+  else if (button.dataset.action === "toggle-profile-edit") {
+    profileEditExpanded = !profileEditExpanded;
+    renderPanel("profile");
+    $("#panel-content [data-action='toggle-profile-edit']").focus();
+  } else if (button.dataset.action === "call-students") startStudentDeparture();
   else if (button.dataset.action === "toggle-music") toggleBackgroundMusic();
   else if (button.dataset.action === "toggle-game-sound") toggleGameSound();
   else if (button.dataset.action === "rebind-key" && KEY_BINDING_ACTIONS.some(({ id }) => id === button.dataset.keyAction)) {
@@ -4383,11 +4530,6 @@ function cameraUpdate() {
 
 function toggleCameraView() {
   thirdPersonView = !thirdPersonView;
-  const button = $("#view-toggle");
-  button.setAttribute("aria-pressed", String(thirdPersonView));
-  button.title = `${thirdPersonView ? "Góc nhìn thứ ba" : "Góc nhìn thứ nhất"} (V)`;
-  button.setAttribute("aria-label", `${button.title}; nhấn để chuyển góc nhìn`);
-  $("#view-toggle-label").textContent = thirdPersonView ? "GÓC 3" : "GÓC 1";
   cameraUpdate();
   showToast(`Đã chuyển sang góc nhìn thứ ${thirdPersonView ? "ba" : "nhất"}.`);
 }
@@ -4629,9 +4771,16 @@ function advanceGameTime(realDelta) {
   gameMinuteAccumulator -= minuteSteps;
 
   const previousMinute = save.gameMinutes;
-  let crossedMorning = false;
+  let crossedDay = false;
   for (let step = 0; step < minuteSteps; step += 1) {
     save.gameMinutes = (save.gameMinutes + 1) % GAME_MINUTES_PER_DAY;
+    if (save.gameMinutes === 0) {
+      save.gameDay += 1;
+      crossedDay = true;
+      const daysLived = $("#profile-days-lived");
+      if (daysLived) daysLived.textContent = String(save.gameDay);
+      if (currentPanel === "achievements" || currentPanel === "profile") renderPanel(currentPanel);
+    }
     if (isClassDismissalTime(save.gameMinutes)) {
       startStudentDeparture(true);
       if (save.gameMinutes === AFTERNOON_CLASS_END_MINUTE) redirectPendingEntriesAfterClass();
@@ -4640,12 +4789,8 @@ function advanceGameTime(realDelta) {
     if (save.gameMinutes === AUTO_STUDENT_DEPARTURE_MINUTE) {
       startStudentDeparture(true, true);
     }
-    if (save.gameMinutes === MORNING_MINUTE) {
-      save.gameDay += 1;
-      crossedMorning = true;
-    }
   }
-  if (crossedMorning || Math.floor(previousMinute / 5) !== Math.floor(save.gameMinutes / 5)) saveProgress();
+  if (crossedDay || Math.floor(previousMinute / 5) !== Math.floor(save.gameMinutes / 5)) saveProgress();
 }
 
 function finishSleep() {
@@ -4653,7 +4798,6 @@ function finishSleep() {
   sleeping = false;
   sleepTimer = 0;
   gameMinuteAccumulator = 0;
-  save.gameDay += 1;
   save.gameMinutes = MORNING_MINUTE;
   saveProgress();
   updateWorldLighting(save.gameMinutes);
@@ -4781,8 +4925,8 @@ function configureControls() {
     capturedKeyCodes.clear();
   });
   window.addEventListener("resize", resize);
-  $("#view-toggle").addEventListener("click", toggleCameraView);
   $("#settings-button").addEventListener("click", () => openPanel("settings"));
+  $("#hud-avatar").addEventListener("click", () => openPanel("profile"));
   titleStartButton.addEventListener("click", showProfileSetup);
   $("#profile-back-button").addEventListener("click", returnToTitle);
   $("#profile-setup").addEventListener("input", updateProfileSetupState);

@@ -130,8 +130,8 @@
 
       <header id="hud" class="hud" aria-label="Thông tin ca trực">
         <div class="hud-brand">
-          <div id="hud-avatar" class="brand-mark brand-mark-small hud-avatar" aria-label="Ảnh đại diện nhân vật">DT</div>
-          <div><strong id="hud-player-name">NHÂN VẬT</strong><small>QUANG TRUNG</small></div>
+          <button id="hud-avatar" class="brand-mark brand-mark-small hud-avatar" type="button" aria-label="Mở hồ sơ nhân vật" aria-haspopup="dialog" title="Mở hồ sơ nhân vật">DT</button>
+          <div><strong id="hud-player-name">NHÂN VẬT</strong><small id="hud-player-title">CHƯA CÓ DANH HIỆU</small></div>
         </div>
         <div class="hud-progress">
           <div class="level-badge"><span>LV</span><strong id="level-value">01</strong></div>
@@ -145,7 +145,7 @@
           <button class="icon-button" data-panel="missions" data-hotkey="missions" title="Nhiệm vụ (J)"><span>☷</span><small>NHIỆM VỤ</small></button>
           <button class="icon-button" data-panel="shop" data-hotkey="shop" title="Cửa hàng (B)"><span>▣</span><small>CỬA HÀNG</small></button>
           <button class="icon-button" data-panel="inventory" data-hotkey="inventory" title="Tủ đồ (I)"><span>◈</span><small>TỦ ĐỒ</small></button>
-          <button id="view-toggle" class="icon-button view-toggle" type="button" aria-label="Góc nhìn thứ nhất (V); nhấn để chuyển góc nhìn" aria-pressed="false" title="Góc nhìn thứ nhất (V)"><span aria-hidden="true">◉</span><small id="view-toggle-label">GÓC 1</small></button>
+          <button class="icon-button" data-panel="achievements" title="Thành tích"><span aria-hidden="true">★</span><small>THÀNH TÍCH</small></button>
           <button id="settings-button" class="icon-button settings-button" title="Cài đặt"><span aria-hidden="true">⚙</span><small>CÀI ĐẶT</small></button>
         </nav>
       </header>
