@@ -1148,3 +1148,15 @@ button { font: inherit; }
   .profile-title-copy strong { font-size: 8px; }
   .profile-title-status { font-size: 5px; }
 }
+.mission-reset-countdown-card { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 11px 12px; border: 1px solid rgba(193,174,130,.2); border-radius: 8px; background: rgba(193,174,130,.07); }
+.mission-reset-icon { display: grid; flex: 0 0 auto; width: 30px; height: 30px; place-items: center; border: 1px solid rgba(193,174,130,.2); border-radius: 7px; color: #c1ae82; font-size: 16px; }
+.mission-reset-copy { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.mission-reset-copy strong { color: #d7d9d0; font: 7px "DM Mono", monospace; letter-spacing: .55px; }
+.mission-reset-copy small { color: #a9ada3; font-size: 7px; }
+.mission-reset-time { color: #d0bd90; font: 700 16px "DM Mono", monospace; letter-spacing: .5px; white-space: nowrap; }
+@media (max-width: 480px) {
+  .mission-reset-countdown-card { gap: 8px; padding: 9px; }
+  .mission-reset-copy strong { font-size: 6px; }
+  .mission-reset-copy small { font-size: 6px; }
+  .mission-reset-time { font-size: 14px; }
+}

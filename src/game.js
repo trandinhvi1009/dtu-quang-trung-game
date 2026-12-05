@@ -913,6 +913,33 @@ function renderMissionPeek() {
   progress.textContent = `${completed} / ${missions.length} HOÀN THÀNH`;
 }
 
+function getMissionResetCountdown() {
+  const minutesUntilMidnight = GAME_MINUTES_PER_DAY - save.gameMinutes;
+  const elapsedMinute = gameMinuteAccumulator;
+  const secondsUntilReset = Math.max(
+    0,
+    Math.ceil((minutesUntilMidnight - elapsedMinute) / GAME_MINUTES_PER_REAL_SECOND),
+  );
+  const minutes = Math.floor(secondsUntilReset / 60);
+  const seconds = secondsUntilReset % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateMissionResetCountdown() {
+  const element = $("#mission-reset-countdown");
+  if (!element) return;
+  const countdown = getMissionResetCountdown();
+  if (element.textContent !== countdown) element.textContent = countdown;
+}
+
+function missionResetCountdownMarkup() {
+  return `<div class="mission-reset-countdown-card">
+    <span class="mission-reset-icon" aria-hidden="true">↻</span>
+    <span class="mission-reset-copy"><strong>LÀM MỚI NHIỆM VỤ SAU</strong><small>Đếm đến 00:00 trong game</small></span>
+    <strong id="mission-reset-countdown" class="mission-reset-time" aria-live="off">${getMissionResetCountdown()}</strong>
+  </div>`;
+}
+
 function resetDailyMissions() {
   save.counts = Object.fromEntries(missions.map((mission) => [mission.id, 0]));
   save.completed = Object.fromEntries(missions.map((mission) => [mission.id, false]));
@@ -981,7 +1008,7 @@ function renderPanel(kind) {
   else if (kind === "achievements") content.innerHTML = renderAchievements();
   else if (kind === "profile") content.innerHTML = renderProfileSettings();
   else if (kind === "settings") renderSettings();
-  else content.innerHTML = `${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
+  else content.innerHTML = `${missionResetCountdownMarkup()}${missions.map(missionMarkup).join("")}<button class="button button-quiet" data-action="call-students">☀ &nbsp; GỌI SINH VIÊN LẤY XE · ĐÚNG GIỜ TAN HỌC</button>
     <p class="section-label" style="margin-top:17px">NHỊP CA TRỰC</p><div class="staff-status"><strong>Cổng trước · hai làn riêng</strong><p>Làn trái dành cho sinh viên vào trường. Làn phải dành cho sinh viên dắt xe ra cổng sau giờ học. Lượt sinh viên mới xuất hiện mỗi 3 giây. Ca sáng: 07:30–11:30; ca chiều nhận sinh viên sau 11:30 và tan học lúc 17:30. Sau 17:30 không có lượt vào mới; từ 21:00 sinh viên tự ra về, không cần soát vé. Đi bộ đến gần và nhấn ${getKeyBindingLabel("interact")} để xử lý từng lượt.</p></div>`;
 }
 
@@ -4833,6 +4860,7 @@ function updateShiftClock() {
           : total < 18 * 60 ? "BUỔI CHIỀU"
             : total < 20 * 60 ? "HOÀNG HÔN" : "BAN ĐÊM";
   $("#briefing-time").textContent = `${period} · ${hour}:${minute}`;
+  updateMissionResetCountdown();
 }
 
 function animate() {
